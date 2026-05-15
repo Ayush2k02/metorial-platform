@@ -155,10 +155,17 @@ import {
   v1SessionTemplatePresenter,
   v1SessionTemplateProviderPresenter,
   v1SetupSessionPresenter,
+  v1SkillGroupItemPresenter,
+  v1SkillGroupPresenter,
   v1SkillItemPresenter,
+  v1SkillAgentPresenter,
+  v1SkillConfigurationPresenter,
+  v1SkillParticipantPresenter,
   v1SkillPresenter,
   v1SkillTemplateItemPresenter,
   v1SkillTemplatePresenter,
+  v1SkillVersionPresenter,
+  v1SkillVersionSnapshotPresenter,
   v1StoreItemListPresenter,
   v1StoreItemPresenter,
   v1StoreParticipantPresenter,
@@ -313,10 +320,17 @@ import {
   sessionProviderType,
   sessionTemplateProviderType,
   sessionTemplateType,
+  skillGroupItemType,
+  skillGroupType,
   skillItemType,
+  skillAgentType,
+  skillConfigurationType,
+  skillParticipantType,
   skillTemplateItemType,
   skillTemplateType,
   skillType,
+  skillVersionSnapshotType,
+  skillVersionType,
   storeItemListType,
   storeItemType,
   storeParticipantType,
@@ -538,6 +552,31 @@ export let storeItemListPresenter = declarePresenter(storeItemListType, {
 export let storeParticipantPresenter = declarePresenter(storeParticipantType, {
   mt_2025_01_01_dashboard: v1StoreParticipantPresenter,
   mt_2026_01_01_magnetar: v1StoreParticipantPresenter
+});
+
+export let skillAgentPresenter = declarePresenter(skillAgentType, {
+  mt_2025_01_01_dashboard: v1SkillAgentPresenter,
+  mt_2026_01_01_magnetar: v1SkillAgentPresenter
+});
+
+export let skillConfigurationPresenter = declarePresenter(skillConfigurationType, {
+  mt_2025_01_01_dashboard: v1SkillConfigurationPresenter,
+  mt_2026_01_01_magnetar: v1SkillConfigurationPresenter
+});
+
+export let skillParticipantPresenter = declarePresenter(skillParticipantType, {
+  mt_2025_01_01_dashboard: v1SkillParticipantPresenter,
+  mt_2026_01_01_magnetar: v1SkillParticipantPresenter
+});
+
+export let skillVersionPresenter = declarePresenter(skillVersionType, {
+  mt_2025_01_01_dashboard: v1SkillVersionPresenter,
+  mt_2026_01_01_magnetar: v1SkillVersionPresenter
+});
+
+export let skillVersionSnapshotPresenter = declarePresenter(skillVersionSnapshotType, {
+  mt_2025_01_01_dashboard: v1SkillVersionSnapshotPresenter,
+  mt_2026_01_01_magnetar: v1SkillVersionSnapshotPresenter
 });
 
 export let secretPresenter = declarePresenter(secretType, {
@@ -975,6 +1014,16 @@ export let sessionTemplateProviderPresenter = declarePresenter(sessionTemplatePr
 export let skillPresenter = declarePresenter(skillType, {
   mt_2025_01_01_dashboard: v1SkillPresenter,
   mt_2026_01_01_magnetar: v1SkillPresenter
+});
+
+export let skillGroupPresenter = declarePresenter(skillGroupType, {
+  mt_2025_01_01_dashboard: v1SkillGroupPresenter,
+  mt_2026_01_01_magnetar: v1SkillGroupPresenter
+});
+
+export let skillGroupItemPresenter = declarePresenter(skillGroupItemType, {
+  mt_2025_01_01_dashboard: v1SkillGroupItemPresenter,
+  mt_2026_01_01_magnetar: v1SkillGroupItemPresenter
 });
 
 export let skillItemPresenter = declarePresenter(skillItemType, {

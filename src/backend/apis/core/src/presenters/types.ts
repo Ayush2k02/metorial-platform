@@ -55,10 +55,15 @@ import {
   SecretType,
   ServiceAccount,
   ServiceAccountCredential,
+  Skill,
+  SkillGroup,
+  SkillTemplate,
   Team,
   TeamMember,
   TeamProject,
-  User
+  User,
+  UserStatus,
+  UserType
 } from '@metorial/db';
 import type {
   AssistantConversationItemWithMessage,
@@ -70,18 +75,24 @@ import {
   ConsumerAresSsoConnection,
   ConsumerAresSsoTenant,
   ConsumerAresSsoTenantSetup,
-  ConsumerProviderCatalogEntry
+  ConsumerProviderCatalogEntry,
+  EnrichedConsumerSurface
 } from '@metorial/module-consumer';
 import type {
-  CargoDocument,
   CargoDocumentPermissions,
-  CargoFile,
   CargoFileLink,
   CargoStore,
-  CargoStoreItem,
   CargoStorePermissions,
+  CargoSkillAgent,
+  CargoSkillConfiguration,
+  EnrichedCargoDocument,
   EnrichedCargoDocumentParticipant,
   EnrichedCargoDocumentVersion,
+  EnrichedCargoFile,
+  EnrichedCargoSkillParticipant,
+  CargoSkillVersion,
+  CargoSkillVersionSnapshot,
+  EnrichedCargoStoreItem,
   EnrichedCargoStoreParticipant
 } from '@metorial/module-file';
 import { Flags } from '@metorial/module-flags';
@@ -157,10 +168,6 @@ import {
   SubspaceScmProviderSetupSession,
   SubspaceScmRepository,
   SubspaceScmRepositoryPreviews,
-  SubspaceSkill,
-  SubspaceSkillItem,
-  SubspaceSkillTemplate,
-  SubspaceSkillTemplateItem,
   SubspaceSession,
   SubspaceSessionConnection,
   SubspaceSessionError,
@@ -172,14 +179,33 @@ import {
   SubspaceSessionTemplate,
   SubspaceSessionTemplateProvider,
   SubspaceSessionWarning,
+  SubspaceSkill,
+  SubspaceSkillGroup,
+  SubspaceSkillGroupItem,
+  SubspaceSkillItem,
+  SubspaceSkillTemplate,
+  SubspaceSkillTemplateItem,
   SubspaceToolCall
 } from '@metorial/module-subspace';
 import { PresentableType } from '@metorial/presenter';
 
+type UserPresenterInput = {
+  id: string;
+  status: UserStatus;
+  type: 'consumer' | UserType;
+  email: string;
+  name: string;
+  firstName: string | null;
+  lastName: string | null;
+  image: PrismaJson.EntityImage;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
 export let bootType = PresentableType.create<{
-  user: User;
+  user: UserPresenterInput;
   organizations: (Organization & {
-    member: OrganizationMember & {
+    member?: OrganizationMember & {
       actor: OrganizationActor & {
         teams: (TeamMember & {
           team: Team;
@@ -192,7 +218,7 @@ export let bootType = PresentableType.create<{
 }>()('boot');
 
 export let userType = PresentableType.create<{
-  user: User;
+  user: UserPresenterInput;
 }>()('user');
 
 export let projectType = PresentableType.create<{
@@ -248,7 +274,7 @@ export let organizationMemberType = PresentableType.create<{
     policies?: (AccessPolicyAssignment & {
       accessPolicy: AccessPolicy;
     })[];
-    user: User;
+    user: { id: string; email: string; name: string; image: PrismaJson.EntityImage };
   };
 }>()('organization_member');
 
@@ -409,7 +435,7 @@ export let serviceAccountCredentialType = PresentableType.create<{
 }>()('service_account_credential');
 
 export let fileType = PresentableType.create<{
-  file: CargoFile;
+  file: EnrichedCargoFile;
 }>()('file');
 
 export let fileLinkType = PresentableType.create<{
@@ -417,7 +443,7 @@ export let fileLinkType = PresentableType.create<{
 }>()('fileLink');
 
 export let documentType = PresentableType.create<{
-  document: CargoDocument;
+  document: EnrichedCargoDocument;
 }>()('document');
 
 export let documentPermissionsType = PresentableType.create<{
@@ -441,16 +467,36 @@ export let storePermissionsType = PresentableType.create<{
 }>()('storePermissions');
 
 export let storeItemType = PresentableType.create<{
-  storeItem: CargoStoreItem;
+  storeItem: EnrichedCargoStoreItem;
 }>()('storeItem');
 
 export let storeItemListType = PresentableType.create<{
-  storeItems: CargoStoreItem[];
+  storeItems: EnrichedCargoStoreItem[];
 }>()('storeItemList');
 
 export let storeParticipantType = PresentableType.create<{
   storeParticipant: EnrichedCargoStoreParticipant;
 }>()('storeParticipant');
+
+export let skillAgentType = PresentableType.create<{
+  skillAgent: CargoSkillAgent;
+}>()('skillAgent');
+
+export let skillConfigurationType = PresentableType.create<{
+  skillConfiguration: CargoSkillConfiguration;
+}>()('skillConfiguration');
+
+export let skillParticipantType = PresentableType.create<{
+  skillParticipant: EnrichedCargoSkillParticipant;
+}>()('skillParticipant');
+
+export let skillVersionType = PresentableType.create<{
+  skillVersion: CargoSkillVersion;
+}>()('skillVersion');
+
+export let skillVersionSnapshotType = PresentableType.create<{
+  skillVersionSnapshot: CargoSkillVersionSnapshot;
+}>()('skillVersionSnapshot');
 
 export let secretType = PresentableType.create<{
   secret: Secret & { type: SecretType; organization: Organization; instance: Instance };
@@ -614,6 +660,9 @@ export let consumerAccessType = PresentableType.create<{
     consumerGroup: ConsumerGroup;
     providerTemplate: ProviderTemplate | null;
     magicMcpServer: MagicMcpServer | null;
+    skill: Skill | null;
+    skillTemplate: SkillTemplate | null;
+    skillGroup: SkillGroup | null;
     listing: ConsumerAccessListing | null;
   };
 }>()('consumer.access');
@@ -622,6 +671,9 @@ export let consumerAccessListingType = PresentableType.create<{
   consumerAccessListing: ConsumerAccessListing & {
     providerTemplate: ProviderTemplate | null;
     magicMcpServer: MagicMcpServer | null;
+    skill: Skill | null;
+    skillTemplate: SkillTemplate | null;
+    skillGroup: SkillGroup | null;
     consumerSurfaceProviderGroups: {
       consumerSurfaceProviderGroup: ConsumerSurfaceProviderGroup;
     }[];
@@ -684,7 +736,7 @@ export let consumerAndProfileType = PresentableType.create<{
 }>()('consumer_and_profile');
 
 export let consumerSurfaceType = PresentableType.create<{
-  consumerSurface: ConsumerSurface;
+  consumerSurface: EnrichedConsumerSurface;
 }>()('consumer.surface');
 
 export let consumerSurfaceProviderGroupType = PresentableType.create<{
@@ -761,7 +813,7 @@ export let callbackInstanceType = PresentableType.create<{
 
 export let portalType = PresentableType.create<{
   portal: Portal & {
-    surface: ConsumerSurface;
+    surface: EnrichedConsumerSurface;
     organization: Organization;
   };
   portalUrl: string;
@@ -1040,6 +1092,14 @@ export let sessionTemplateProviderType = PresentableType.create<{
 export let skillType = PresentableType.create<{
   skill: SubspaceSkill;
 }>()('skill');
+
+export let skillGroupType = PresentableType.create<{
+  skillGroup: SubspaceSkillGroup;
+}>()('skill.group');
+
+export let skillGroupItemType = PresentableType.create<{
+  skillGroupItem: SubspaceSkillGroupItem;
+}>()('skill.group.item');
 
 export let skillItemType = PresentableType.create<{
   skillItem: SubspaceSkillItem;

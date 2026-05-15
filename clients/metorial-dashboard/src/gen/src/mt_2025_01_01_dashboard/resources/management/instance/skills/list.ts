@@ -8,6 +8,7 @@ export type ManagementInstanceSkillsListOutput = {
     slug: string;
     name: string;
     description: string | null;
+    imageUrl: string;
     clientName: string;
     clientDescription: string | null;
     clientMetadata: Record<string, any> | null;
@@ -19,7 +20,113 @@ export type ManagementInstanceSkillsListOutput = {
       object: 'skill.hierarchy';
       type: 'root' | 'fork' | 'duplicated';
       parentSkillId: string | null;
-      forkId: string | null;
+      creator: {
+        type: 'organization_actor' | 'consumer' | 'unknown';
+        name: string;
+        imageUrl: string | null;
+        email: string | null;
+        organizationActor: {
+          object: 'organization.actor';
+          id: string;
+          type: 'member' | 'machine_access';
+          organizationId: string;
+          name: string;
+          email: string | null;
+          imageUrl: string;
+          teams: {
+            id: string;
+            name: string;
+            slug: string;
+            assignmentId: string;
+            createdAt: Date;
+            updatedAt: Date;
+          }[];
+          createdAt: Date;
+          updatedAt: Date;
+        } | null;
+        consumer: {
+          object: 'consumer';
+          id: string;
+          name: string;
+          email: string;
+          imageUrl: string;
+          createdAt: Date;
+          updatedAt: Date;
+        } | null;
+      } | null;
+      fork: {
+        id: string;
+        parentSkillId: string;
+        creator: {
+          type: 'organization_actor' | 'consumer' | 'unknown';
+          name: string;
+          imageUrl: string | null;
+          email: string | null;
+          organizationActor: {
+            object: 'organization.actor';
+            id: string;
+            type: 'member' | 'machine_access';
+            organizationId: string;
+            name: string;
+            email: string | null;
+            imageUrl: string;
+            teams: {
+              id: string;
+              name: string;
+              slug: string;
+              assignmentId: string;
+              createdAt: Date;
+              updatedAt: Date;
+            }[];
+            createdAt: Date;
+            updatedAt: Date;
+          } | null;
+          consumer: {
+            object: 'consumer';
+            id: string;
+            name: string;
+            email: string;
+            imageUrl: string;
+            createdAt: Date;
+            updatedAt: Date;
+          } | null;
+        } | null;
+        originalCreator: {
+          type: 'organization_actor' | 'consumer' | 'unknown';
+          name: string;
+          imageUrl: string | null;
+          email: string | null;
+          organizationActor: {
+            object: 'organization.actor';
+            id: string;
+            type: 'member' | 'machine_access';
+            organizationId: string;
+            name: string;
+            email: string | null;
+            imageUrl: string;
+            teams: {
+              id: string;
+              name: string;
+              slug: string;
+              assignmentId: string;
+              createdAt: Date;
+              updatedAt: Date;
+            }[];
+            createdAt: Date;
+            updatedAt: Date;
+          } | null;
+          consumer: {
+            object: 'consumer';
+            id: string;
+            name: string;
+            email: string;
+            imageUrl: string;
+            createdAt: Date;
+            updatedAt: Date;
+          } | null;
+        } | null;
+        createdAt: Date;
+      } | null;
       entity: {
         object: 'skill.entity';
         id: string;
@@ -74,6 +181,7 @@ export let mapManagementInstanceSkillsListOutput =
           slug: mtMap.objectField('slug', mtMap.passthrough()),
           name: mtMap.objectField('name', mtMap.passthrough()),
           description: mtMap.objectField('description', mtMap.passthrough()),
+          imageUrl: mtMap.objectField('image_url', mtMap.passthrough()),
           clientName: mtMap.objectField('client_name', mtMap.passthrough()),
           clientDescription: mtMap.objectField(
             'client_description',
@@ -99,7 +207,293 @@ export let mapManagementInstanceSkillsListOutput =
                 'parent_skill_id',
                 mtMap.passthrough()
               ),
-              forkId: mtMap.objectField('fork_id', mtMap.passthrough()),
+              creator: mtMap.objectField(
+                'creator',
+                mtMap.object({
+                  type: mtMap.objectField('type', mtMap.passthrough()),
+                  name: mtMap.objectField('name', mtMap.passthrough()),
+                  imageUrl: mtMap.objectField('image_url', mtMap.passthrough()),
+                  email: mtMap.objectField('email', mtMap.passthrough()),
+                  organizationActor: mtMap.objectField(
+                    'organization_actor',
+                    mtMap.object({
+                      object: mtMap.objectField('object', mtMap.passthrough()),
+                      id: mtMap.objectField('id', mtMap.passthrough()),
+                      type: mtMap.objectField('type', mtMap.passthrough()),
+                      organizationId: mtMap.objectField(
+                        'organization_id',
+                        mtMap.passthrough()
+                      ),
+                      name: mtMap.objectField('name', mtMap.passthrough()),
+                      email: mtMap.objectField('email', mtMap.passthrough()),
+                      imageUrl: mtMap.objectField(
+                        'image_url',
+                        mtMap.passthrough()
+                      ),
+                      teams: mtMap.objectField(
+                        'teams',
+                        mtMap.array(
+                          mtMap.object({
+                            id: mtMap.objectField('id', mtMap.passthrough()),
+                            name: mtMap.objectField(
+                              'name',
+                              mtMap.passthrough()
+                            ),
+                            slug: mtMap.objectField(
+                              'slug',
+                              mtMap.passthrough()
+                            ),
+                            assignmentId: mtMap.objectField(
+                              'assignment_id',
+                              mtMap.passthrough()
+                            ),
+                            createdAt: mtMap.objectField(
+                              'created_at',
+                              mtMap.date()
+                            ),
+                            updatedAt: mtMap.objectField(
+                              'updated_at',
+                              mtMap.date()
+                            )
+                          })
+                        )
+                      ),
+                      createdAt: mtMap.objectField('created_at', mtMap.date()),
+                      updatedAt: mtMap.objectField('updated_at', mtMap.date())
+                    })
+                  ),
+                  consumer: mtMap.objectField(
+                    'consumer',
+                    mtMap.object({
+                      object: mtMap.objectField('object', mtMap.passthrough()),
+                      id: mtMap.objectField('id', mtMap.passthrough()),
+                      name: mtMap.objectField('name', mtMap.passthrough()),
+                      email: mtMap.objectField('email', mtMap.passthrough()),
+                      imageUrl: mtMap.objectField(
+                        'image_url',
+                        mtMap.passthrough()
+                      ),
+                      createdAt: mtMap.objectField('created_at', mtMap.date()),
+                      updatedAt: mtMap.objectField('updated_at', mtMap.date())
+                    })
+                  )
+                })
+              ),
+              fork: mtMap.objectField(
+                'fork',
+                mtMap.object({
+                  id: mtMap.objectField('id', mtMap.passthrough()),
+                  parentSkillId: mtMap.objectField(
+                    'parent_skill_id',
+                    mtMap.passthrough()
+                  ),
+                  creator: mtMap.objectField(
+                    'creator',
+                    mtMap.object({
+                      type: mtMap.objectField('type', mtMap.passthrough()),
+                      name: mtMap.objectField('name', mtMap.passthrough()),
+                      imageUrl: mtMap.objectField(
+                        'image_url',
+                        mtMap.passthrough()
+                      ),
+                      email: mtMap.objectField('email', mtMap.passthrough()),
+                      organizationActor: mtMap.objectField(
+                        'organization_actor',
+                        mtMap.object({
+                          object: mtMap.objectField(
+                            'object',
+                            mtMap.passthrough()
+                          ),
+                          id: mtMap.objectField('id', mtMap.passthrough()),
+                          type: mtMap.objectField('type', mtMap.passthrough()),
+                          organizationId: mtMap.objectField(
+                            'organization_id',
+                            mtMap.passthrough()
+                          ),
+                          name: mtMap.objectField('name', mtMap.passthrough()),
+                          email: mtMap.objectField(
+                            'email',
+                            mtMap.passthrough()
+                          ),
+                          imageUrl: mtMap.objectField(
+                            'image_url',
+                            mtMap.passthrough()
+                          ),
+                          teams: mtMap.objectField(
+                            'teams',
+                            mtMap.array(
+                              mtMap.object({
+                                id: mtMap.objectField(
+                                  'id',
+                                  mtMap.passthrough()
+                                ),
+                                name: mtMap.objectField(
+                                  'name',
+                                  mtMap.passthrough()
+                                ),
+                                slug: mtMap.objectField(
+                                  'slug',
+                                  mtMap.passthrough()
+                                ),
+                                assignmentId: mtMap.objectField(
+                                  'assignment_id',
+                                  mtMap.passthrough()
+                                ),
+                                createdAt: mtMap.objectField(
+                                  'created_at',
+                                  mtMap.date()
+                                ),
+                                updatedAt: mtMap.objectField(
+                                  'updated_at',
+                                  mtMap.date()
+                                )
+                              })
+                            )
+                          ),
+                          createdAt: mtMap.objectField(
+                            'created_at',
+                            mtMap.date()
+                          ),
+                          updatedAt: mtMap.objectField(
+                            'updated_at',
+                            mtMap.date()
+                          )
+                        })
+                      ),
+                      consumer: mtMap.objectField(
+                        'consumer',
+                        mtMap.object({
+                          object: mtMap.objectField(
+                            'object',
+                            mtMap.passthrough()
+                          ),
+                          id: mtMap.objectField('id', mtMap.passthrough()),
+                          name: mtMap.objectField('name', mtMap.passthrough()),
+                          email: mtMap.objectField(
+                            'email',
+                            mtMap.passthrough()
+                          ),
+                          imageUrl: mtMap.objectField(
+                            'image_url',
+                            mtMap.passthrough()
+                          ),
+                          createdAt: mtMap.objectField(
+                            'created_at',
+                            mtMap.date()
+                          ),
+                          updatedAt: mtMap.objectField(
+                            'updated_at',
+                            mtMap.date()
+                          )
+                        })
+                      )
+                    })
+                  ),
+                  originalCreator: mtMap.objectField(
+                    'original_creator',
+                    mtMap.object({
+                      type: mtMap.objectField('type', mtMap.passthrough()),
+                      name: mtMap.objectField('name', mtMap.passthrough()),
+                      imageUrl: mtMap.objectField(
+                        'image_url',
+                        mtMap.passthrough()
+                      ),
+                      email: mtMap.objectField('email', mtMap.passthrough()),
+                      organizationActor: mtMap.objectField(
+                        'organization_actor',
+                        mtMap.object({
+                          object: mtMap.objectField(
+                            'object',
+                            mtMap.passthrough()
+                          ),
+                          id: mtMap.objectField('id', mtMap.passthrough()),
+                          type: mtMap.objectField('type', mtMap.passthrough()),
+                          organizationId: mtMap.objectField(
+                            'organization_id',
+                            mtMap.passthrough()
+                          ),
+                          name: mtMap.objectField('name', mtMap.passthrough()),
+                          email: mtMap.objectField(
+                            'email',
+                            mtMap.passthrough()
+                          ),
+                          imageUrl: mtMap.objectField(
+                            'image_url',
+                            mtMap.passthrough()
+                          ),
+                          teams: mtMap.objectField(
+                            'teams',
+                            mtMap.array(
+                              mtMap.object({
+                                id: mtMap.objectField(
+                                  'id',
+                                  mtMap.passthrough()
+                                ),
+                                name: mtMap.objectField(
+                                  'name',
+                                  mtMap.passthrough()
+                                ),
+                                slug: mtMap.objectField(
+                                  'slug',
+                                  mtMap.passthrough()
+                                ),
+                                assignmentId: mtMap.objectField(
+                                  'assignment_id',
+                                  mtMap.passthrough()
+                                ),
+                                createdAt: mtMap.objectField(
+                                  'created_at',
+                                  mtMap.date()
+                                ),
+                                updatedAt: mtMap.objectField(
+                                  'updated_at',
+                                  mtMap.date()
+                                )
+                              })
+                            )
+                          ),
+                          createdAt: mtMap.objectField(
+                            'created_at',
+                            mtMap.date()
+                          ),
+                          updatedAt: mtMap.objectField(
+                            'updated_at',
+                            mtMap.date()
+                          )
+                        })
+                      ),
+                      consumer: mtMap.objectField(
+                        'consumer',
+                        mtMap.object({
+                          object: mtMap.objectField(
+                            'object',
+                            mtMap.passthrough()
+                          ),
+                          id: mtMap.objectField('id', mtMap.passthrough()),
+                          name: mtMap.objectField('name', mtMap.passthrough()),
+                          email: mtMap.objectField(
+                            'email',
+                            mtMap.passthrough()
+                          ),
+                          imageUrl: mtMap.objectField(
+                            'image_url',
+                            mtMap.passthrough()
+                          ),
+                          createdAt: mtMap.objectField(
+                            'created_at',
+                            mtMap.date()
+                          ),
+                          updatedAt: mtMap.objectField(
+                            'updated_at',
+                            mtMap.date()
+                          )
+                        })
+                      )
+                    })
+                  ),
+                  createdAt: mtMap.objectField('created_at', mtMap.date())
+                })
+              ),
               entity: mtMap.objectField(
                 'entity',
                 mtMap.object({
@@ -206,6 +600,7 @@ export type ManagementInstanceSkillsListQuery = {
     | ('active' | 'archived' | 'deleted')[]
     | undefined;
   id?: string | string[] | undefined;
+  skillGroupId?: string | string[] | undefined;
   integrationId?: string | string[] | undefined;
   providerId?: string | string[] | undefined;
   createdAt?: { gt?: Date | undefined; lt?: Date | undefined } | undefined;
@@ -228,6 +623,16 @@ export let mapManagementInstanceSkillsListQuery = mtMap.union([
       ),
       id: mtMap.objectField(
         'id',
+        mtMap.union([
+          mtMap.unionOption('string', mtMap.passthrough()),
+          mtMap.unionOption(
+            'array',
+            mtMap.union([mtMap.unionOption('string', mtMap.passthrough())])
+          )
+        ])
+      ),
+      skillGroupId: mtMap.objectField(
+        'skill_group_id',
         mtMap.union([
           mtMap.unionOption('string', mtMap.passthrough()),
           mtMap.unionOption(

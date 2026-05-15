@@ -11,7 +11,11 @@ import { filePurposeController } from './filePurpose';
 import { fileReferenceController } from './fileReference';
 import { reconcileController } from './reconcile';
 import { skillController } from './skill';
+import { skillAgentController } from './skillAgent';
+import { skillConfigurationController } from './skillConfiguration';
+import { skillParticipantController } from './skillParticipant';
 import { skillTemplateController } from './skillTemplate';
+import { skillVersionController } from './skillVersion';
 import { storeController } from './store';
 import { storeItemController } from './storeItem';
 import { storeParticipantController } from './storeParticipant';
@@ -27,7 +31,11 @@ export let rootController = app.controller({
   fileLink: fileLinkController,
   fileReference: fileReferenceController,
   skill: skillController,
+  skillAgent: skillAgentController,
+  skillConfiguration: skillConfigurationController,
+  skillParticipant: skillParticipantController,
   skillTemplate: skillTemplateController,
+  skillVersion: skillVersionController,
   store: storeController,
   storeItem: storeItemController,
   storeParticipant: storeParticipantController,

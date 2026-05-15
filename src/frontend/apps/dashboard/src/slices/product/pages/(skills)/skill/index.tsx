@@ -1,9 +1,15 @@
 import { Paths } from '@metorial/frontend-config';
-import { SkillLinkProvidersScene, SkillStoreFileViewerScene } from '@metorial/scene-skills';
+import {
+  SkillAgentsScene,
+  SkillGroupsForSkillScene,
+  SkillLinkProvidersScene,
+  StoreFileViewerScene
+} from '@metorial/scene-skills';
 import {
   useCurrentInstance,
   useCurrentOrganization,
-  useCurrentProject
+  useCurrentProject,
+  useSkill
 } from '@metorial/state';
 import { useParams } from 'react-router-dom';
 import styled from 'styled-components';
@@ -19,10 +25,20 @@ export let SkillPage = () => {
   let project = useCurrentProject();
   let instance = useCurrentInstance();
   let { skillId } = useParams();
+  let skill = useSkill(instance.data?.id, skillId);
 
   return (
     <PageStack>
-      <SkillStoreFileViewerScene
+      <StoreFileViewerScene
+        instanceId={instance.data?.id}
+        storeId={skill.data?.storeId}
+        title="Skill Files"
+        description="Manage the documents and files of this skill. Describe workflows, behaviors, and tasks for agentic workflows."
+        getDocumentPath={documentId =>
+          Paths.instance(organization.data, project.data, instance.data, 'doc', documentId)
+        }
+      />
+      <SkillAgentsScene
         instanceId={instance.data?.id}
         skillId={skillId}
         getDocumentPath={documentId =>
@@ -30,6 +46,18 @@ export let SkillPage = () => {
         }
       />
       <SkillLinkProvidersScene instanceId={instance.data?.id} skillId={skillId} />
+      <SkillGroupsForSkillScene
+        instanceId={instance.data?.id}
+        skillId={skillId}
+        getSkillGroupPath={skillGroupId =>
+          Paths.instance.skillGroup(
+            organization.data,
+            project.data,
+            instance.data,
+            skillGroupId
+          )
+        }
+      />
     </PageStack>
   );
 };

@@ -1,6 +1,7 @@
 import { badRequestError, ServiceError } from '@lowerdeck/error';
 import { Paginator } from '@lowerdeck/pagination';
 import { v } from '@lowerdeck/validation';
+import { consumerSkillService } from '@metorial/module-consumer';
 import { subspaceSkillService } from '@metorial/module-subspace';
 import { Controller } from '@metorial/rest';
 import { dateFilterValidator } from '../../../lib/dateFilter';
@@ -45,7 +46,9 @@ export let skillGroup = instanceGroup.use(async ctx => {
   let skill = await subspaceSkillService.get({
     instance: ctx.instance,
     skillId: ctx.params.skillId,
-    allowDeleted: true
+    allowDeleted: true,
+    consumerProfile: ctx.consumerProfile,
+    consumerGroups: ctx.consumerGroups
   });
 
   return { skill };
@@ -81,6 +84,7 @@ export let skillController = Controller.create(
               ])
             ),
             id: v.optional(v.union([v.string(), v.array(v.string())])),
+            skill_group_id: v.optional(v.union([v.string(), v.array(v.string())])),
             integration_id: v.optional(v.union([v.string(), v.array(v.string())])),
             provider_id: v.optional(v.union([v.string(), v.array(v.string())])),
             created_at: dateFilterValidator('skill creation time'),
@@ -91,10 +95,13 @@ export let skillController = Controller.create(
       .do(async ctx => {
         let paginator = await subspaceSkillService.list({
           instance: ctx.instance,
+          consumerProfile: ctx.consumerProfile,
+          consumerGroups: ctx.consumerGroups,
           search: ctx.query.search,
           allowDeleted: true,
           status: normalizeArrayParam(ctx.query.status),
           ids: normalizeArrayParam(ctx.query.id),
+          skillGroupIds: normalizeArrayParam(ctx.query.skill_group_id),
           integrationIds: normalizeArrayParam(ctx.query.integration_id),
           providerIds: normalizeArrayParam(ctx.query.provider_id),
           createdAt: ctx.query.created_at,
@@ -114,7 +121,9 @@ export let skillController = Controller.create(
       .use(checkAccess({ possibleScopes: [...skillReadScopes] }))
       .use(requireConsumerTokenForPublishableKey())
       .output(skillPresenter)
-      .do(async ctx => skillPresenter.present({ skill: ctx.skill })),
+      .do(async ctx => {
+        return skillPresenter.present({ skill: ctx.skill });
+      }),
 
     create: instanceGroup
       .post(instancePath('skills', 'skills.create'), {
@@ -134,13 +143,14 @@ export let skillController = Controller.create(
           client_description: v.optional(skillClientDescriptionValidator),
           license: v.optional(skillLicenseValidator),
           compatibility: v.optional(skillCompatibilityValidator),
-          client_metadata: v.optional(v.record(v.any()))
+          client_metadata: v.optional(v.record(v.any())),
+          image_file_id: v.optional(v.nullable(v.string())),
+          template_id: v.optional(v.string())
         })
       )
       .output(skillPresenter)
       .do(async ctx => {
-        let skill = await subspaceSkillService.create({
-          instance: ctx.instance,
+        let input = {
           name: ctx.body.name,
           description: ctx.body.description,
           clientName: ctx.body.client_name,
@@ -148,8 +158,24 @@ export let skillController = Controller.create(
           license: ctx.body.license,
           compatibility: ctx.body.compatibility,
           clientMetadata: ctx.body.client_metadata,
-          metadata: ctx.body.metadata
-        });
+          metadata: ctx.body.metadata,
+          imageFileId: ctx.body.image_file_id,
+          templateId: ctx.body.template_id
+        };
+        let skill = ctx.consumerProfile
+          ? await consumerSkillService.createConsumerSkill({
+              organization: ctx.organization,
+              instance: ctx.instance,
+              consumerSurface: ctx.consumerSurface!,
+              consumerProfile: ctx.consumerProfile,
+              consumerGroups: ctx.consumerGroups!,
+              input
+            })
+          : await subspaceSkillService.create({
+              instance: ctx.instance,
+              organizationActor: ctx.actor!,
+              ...input
+            });
 
         return skillPresenter.present({ skill });
       }),
@@ -171,15 +197,13 @@ export let skillController = Controller.create(
           license: v.optional(v.nullable(skillLicenseValidator)),
           compatibility: v.optional(v.nullable(skillCompatibilityValidator)),
           client_metadata: v.optional(v.nullable(v.record(v.any()))),
-          metadata: v.optional(v.nullable(v.record(v.any())))
+          metadata: v.optional(v.nullable(v.record(v.any()))),
+          image_file_id: v.optional(v.nullable(v.string()))
         })
       )
       .output(skillPresenter)
       .do(async ctx => {
-        let skill = await subspaceSkillService.update({
-          instance: ctx.instance,
-          skillId: ctx.skill.id,
-          allowDeleted: true,
+        let input = {
           name: ctx.body.name,
           description: ctx.body.description,
           clientName: ctx.body.client_name,
@@ -187,8 +211,23 @@ export let skillController = Controller.create(
           license: ctx.body.license,
           compatibility: ctx.body.compatibility,
           clientMetadata: ctx.body.client_metadata,
-          metadata: ctx.body.metadata
-        });
+          metadata: ctx.body.metadata,
+          imageFileId: ctx.body.image_file_id
+        };
+        let skill = ctx.consumerProfile
+          ? await consumerSkillService.updateConsumerSkill({
+              organization: ctx.organization,
+              instance: ctx.instance,
+              consumerProfile: ctx.consumerProfile,
+              skillId: ctx.skill.id,
+              input
+            })
+          : await subspaceSkillService.update({
+              instance: ctx.instance,
+              skillId: ctx.skill.id,
+              allowDeleted: true,
+              ...input
+            });
 
         return skillPresenter.present({ skill });
       }),
@@ -202,11 +241,18 @@ export let skillController = Controller.create(
       .use(requireConsumerTokenForPublishableKey())
       .output(skillPresenter)
       .do(async ctx => {
-        let skill = await subspaceSkillService.delete({
-          instance: ctx.instance,
-          skillId: ctx.skill.id,
-          allowDeleted: true
-        });
+        let skill = ctx.consumerProfile
+          ? await consumerSkillService.deleteConsumerSkill({
+              organization: ctx.organization,
+              instance: ctx.instance,
+              consumerProfile: ctx.consumerProfile,
+              skillId: ctx.skill.id
+            })
+          : await subspaceSkillService.delete({
+              instance: ctx.instance,
+              skillId: ctx.skill.id,
+              allowDeleted: true
+            });
 
         return skillPresenter.present({ skill });
       }),
@@ -230,39 +276,70 @@ export let skillController = Controller.create(
           license: v.optional(skillLicenseValidator),
           compatibility: v.optional(skillCompatibilityValidator),
           client_metadata: v.optional(v.record(v.any())),
-          metadata: v.optional(v.record(v.any()))
+          metadata: v.optional(v.record(v.any())),
+          image_file_id: v.optional(v.nullable(v.string()))
         })
       )
       .output(skillPresenter)
       .do(async ctx => {
+        let input = {
+          allowDeleted: true,
+          name: ctx.body.name,
+          description: ctx.body.description,
+          clientName: ctx.body.client_name,
+          clientDescription: ctx.body.client_description,
+          license: ctx.body.license,
+          compatibility: ctx.body.compatibility,
+          clientMetadata: ctx.body.client_metadata,
+          metadata: ctx.body.metadata,
+          imageFileId: ctx.body.image_file_id
+        };
         let skill = ctx.consumerProfile
-          ? await subspaceSkillService.fork({
+          ? await consumerSkillService.forkConsumerSkill({
+              organization: ctx.organization,
               instance: ctx.instance,
-              skillId: ctx.skill.id,
-              allowDeleted: true,
-              consumer: ctx.consumerProfile.consumer,
-              name: ctx.body.name,
-              description: ctx.body.description,
-              clientName: ctx.body.client_name,
-              clientDescription: ctx.body.client_description,
-              license: ctx.body.license,
-              compatibility: ctx.body.compatibility,
-              clientMetadata: ctx.body.client_metadata,
-              metadata: ctx.body.metadata
+              consumerSurface: ctx.consumerSurface!,
+              consumerProfile: ctx.consumerProfile,
+              consumerGroups: ctx.consumerGroups!,
+              parentSkillId: ctx.skill.id,
+              input
             })
           : await subspaceSkillService.duplicate({
               instance: ctx.instance,
+              organizationActor: ctx.actor!,
               skillId: ctx.skill.id,
-              allowDeleted: true,
-              name: ctx.body.name,
-              description: ctx.body.description,
-              clientName: ctx.body.client_name,
-              clientDescription: ctx.body.client_description,
-              license: ctx.body.license,
-              compatibility: ctx.body.compatibility,
-              clientMetadata: ctx.body.client_metadata,
-              metadata: ctx.body.metadata
+              ...input
             });
+
+        return skillPresenter.present({ skill });
+      }),
+
+    publishConsumerSkill: skillGroup
+      .post(instancePath('skills/:skillId/publish', 'skills.publishConsumerSkill'), {
+        name: 'Publish consumer skill',
+        description: 'Publishes a consumer-owned skill to the consumer groups they belong to.',
+        hideInDocs: true
+      })
+      .use(checkAccess({ possibleScopes: ['consumer#instance.skill:write'] }))
+      .use(requireConsumerTokenForPublishableKey())
+      .output(skillPresenter)
+      .do(async ctx => {
+        if (!ctx.consumerProfile) {
+          throw new ServiceError(
+            badRequestError({
+              message: 'publishConsumerSkill requires a consumer profile.'
+            })
+          );
+        }
+
+        let skill = await consumerSkillService.publishConsumerSkill({
+          organization: ctx.organization,
+          instance: ctx.instance,
+          consumerSurface: ctx.consumerSurface!,
+          consumerProfile: ctx.consumerProfile,
+          consumerGroups: ctx.consumerGroups!,
+          skillId: ctx.skill.id
+        });
 
         return skillPresenter.present({ skill });
       }),
@@ -290,6 +367,7 @@ export let skillController = Controller.create(
       .do(async ctx => {
         let skill = await subspaceSkillService.duplicate({
           instance: ctx.instance,
+          organizationActor: ctx.actor!,
           skillId: ctx.skill.id,
           allowDeleted: true,
           name: ctx.body.name,

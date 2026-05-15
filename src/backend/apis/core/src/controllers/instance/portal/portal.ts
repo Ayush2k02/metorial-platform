@@ -1,3 +1,4 @@
+import { notFoundError, ServiceError } from '@lowerdeck/error';
 import { Paginator } from '@lowerdeck/pagination';
 import { v } from '@lowerdeck/validation';
 import { portalService } from '@metorial/module-consumer';
@@ -12,6 +13,12 @@ let portalAllowedRedirectUrlFilterValidator = v.object({
   url: v.string()
 });
 
+let skillConfigurationValidator = v.object({
+  allow_scripts: v.optional(v.boolean()),
+  allowed_file_extensions: v.optional(v.nullable(v.array(v.string()))),
+  allow_non_standard_directories: v.optional(v.boolean())
+});
+
 export let portalGroup = instanceGroup
   .use(requireConsumerTokenForPublishableKey())
   .use(async ctx => {
@@ -23,6 +30,10 @@ export let portalGroup = instanceGroup
       portalId: ctx.params.portalId,
       instance: ctx.instance
     });
+
+    if (ctx.portal && ctx.portal.id !== portal.id) {
+      throw new ServiceError(notFoundError('portal'));
+    }
 
     return { portal };
   });
@@ -67,7 +78,11 @@ export let portalController = Controller.create(
         name: 'Get portal',
         description: 'Retrieves details for a specific portal.'
       })
-      .use(checkAccess({ possibleScopes: ['instance.portal:read'] }))
+      .use(
+        checkAccess({
+          possibleScopes: ['instance.portal:read', 'consumer#instance.portal:read']
+        })
+      )
       .use(hasFlags(['paid-portals', 'portals-access']))
       .output(portalPresenter)
       .do(async ctx => {
@@ -96,7 +111,9 @@ export let portalController = Controller.create(
             v.number({
               modifiers: [v.minValue(600), v.maxValue(60 * 60 * 24 * 30 * 2)]
             })
-          )
+          ),
+          allow_consumer_skill_authoring: v.optional(v.boolean()),
+          allow_consumer_skill_publishing: v.optional(v.boolean())
         })
       )
       .output(portalPresenter)
@@ -109,7 +126,9 @@ export let portalController = Controller.create(
             name: ctx.body.name,
             description: ctx.body.description,
             allowedRedirectUrlFilters: ctx.body.allowed_redirect_url_filters,
-            sessionExpiryTimeInSeconds: ctx.body.session_expiry_time_in_seconds
+            sessionExpiryTimeInSeconds: ctx.body.session_expiry_time_in_seconds,
+            allowConsumerSkillAuthoring: ctx.body.allow_consumer_skill_authoring,
+            allowConsumerSkillPublishing: ctx.body.allow_consumer_skill_publishing
           }
         });
 
@@ -138,7 +157,10 @@ export let portalController = Controller.create(
             v.number({
               modifiers: [v.minValue(600), v.maxValue(60 * 60 * 24 * 30 * 2)]
             })
-          )
+          ),
+          allow_consumer_skill_authoring: v.optional(v.boolean()),
+          allow_consumer_skill_publishing: v.optional(v.boolean()),
+          skill_configuration: v.optional(skillConfigurationValidator)
         })
       )
       .output(portalPresenter)
@@ -149,7 +171,17 @@ export let portalController = Controller.create(
             name: ctx.body.name,
             description: ctx.body.description,
             allowedRedirectUrlFilters: ctx.body.allowed_redirect_url_filters,
-            sessionExpiryTimeInSeconds: ctx.body.session_expiry_time_in_seconds
+            sessionExpiryTimeInSeconds: ctx.body.session_expiry_time_in_seconds,
+            allowConsumerSkillAuthoring: ctx.body.allow_consumer_skill_authoring,
+            allowConsumerSkillPublishing: ctx.body.allow_consumer_skill_publishing,
+            skillConfiguration: ctx.body.skill_configuration
+              ? {
+                  allowScripts: ctx.body.skill_configuration.allow_scripts,
+                  allowedFileExtensions: ctx.body.skill_configuration.allowed_file_extensions,
+                  allowNonStandardDirectories:
+                    ctx.body.skill_configuration.allow_non_standard_directories
+                }
+              : undefined
           }
         });
 

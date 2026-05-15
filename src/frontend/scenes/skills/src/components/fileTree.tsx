@@ -45,12 +45,12 @@ let TreeItemStack = styled.div`
 let TreeRowButton = styled.button`
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   width: 100%;
   min-width: 0;
   flex: 1;
-  min-height: 26px;
-  padding: 2px 6px;
+  min-height: 30px;
+  padding: 3px 8px;
   border: none;
   border-radius: 6px;
   background: transparent;
@@ -66,7 +66,7 @@ let TreeRowButton = styled.button`
 let TreeRowLink = styled(Link)`
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   align-self: stretch;
   min-width: 0;
   flex: 1;
@@ -83,10 +83,10 @@ let TreeRowLink = styled(Link)`
 let TreeRowShell = styled.div<{ $dropTarget?: boolean }>`
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   width: 100%;
-  min-height: 26px;
-  padding: 2px 6px;
+  min-height: 30px;
+  padding: 3px 8px;
   border: none;
   border-radius: 6px;
   background: ${p =>
@@ -116,8 +116,8 @@ let TreeChevron = styled(RiArrowRightSLine)<{ $open: boolean }>`
   transition: transform 0.2s ease;
   transform: rotate(${p => (p.$open ? 90 : 0)}deg);
   color: color-mix(in srgb, ${theme.colors.foreground} 56%, transparent);
-  width: 12px;
-  height: 12px;
+  width: 14px;
+  height: 14px;
 `;
 
 let TreeIconWrap = styled.span<{ $kind: SkillFileTreeNode['kind'] }>`
@@ -134,14 +134,14 @@ let TreeIconWrap = styled.span<{ $kind: SkillFileTreeNode['kind'] }>`
 `;
 
 let ChevronSpacer = styled.div`
-  width: 12px;
+  width: 14px;
   flex: 0 0 auto;
 `;
 
 let TreeLabel = styled.div`
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
   flex: 1;
 `;
@@ -150,8 +150,8 @@ let TreeAction = styled.button`
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   border: none;
   border-radius: 6px;
   background: transparent;
@@ -177,8 +177,8 @@ let TreeSpinnerWrap = styled.div`
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   flex: 0 0 auto;
 `;
 
@@ -196,12 +196,12 @@ let ChildrenWrap = styled.div`
 `;
 
 let EmptyState = styled.div`
-  min-height: 26px;
-  padding: 2px 6px;
+  min-height: 30px;
+  padding: 3px 8px;
 `;
 
 let DirectoryMessage = styled.div`
-  padding: 2px 6px 2px 30px;
+  padding: 3px 8px 3px 34px;
 `;
 
 let HiddenFileInput = styled.input`
@@ -211,8 +211,8 @@ let HiddenFileInput = styled.input`
 let CreateInput = styled.input<{ $hasError?: boolean }>`
   width: 100%;
   min-width: 0;
-  height: 22px;
-  padding: 0 6px;
+  height: 24px;
+  padding: 0 8px;
   border-radius: 6px;
   border: 1px solid
     ${p =>
@@ -222,7 +222,7 @@ let CreateInput = styled.input<{ $hasError?: boolean }>`
   background: ${theme.colors.background};
   color: ${theme.colors.foreground};
   font: inherit;
-  font-size: 12px;
+  font-size: 13px;
   outline: none;
 `;
 
@@ -238,11 +238,11 @@ export type SkillFileTreeCreateKind = 'file' | 'document' | 'directory';
 
 let TreeIcon = (p: { kind: SkillFileTreeNode['kind']; open?: boolean }) => {
   if (p.kind == 'directory') {
-    return p.open ? <RiFolderOpenLine size={14} /> : <RiFolder2Line size={14} />;
+    return p.open ? <RiFolderOpenLine size={16} /> : <RiFolder2Line size={16} />;
   }
 
-  if (p.kind == 'document') return <RiFileTextLine size={14} />;
-  return <RiFile3Line size={14} />;
+  if (p.kind == 'document') return <RiFileTextLine size={16} />;
+  return <RiFile3Line size={16} />;
 };
 
 let getDisplayName = (node: SkillFileTreeNode) => {
@@ -495,6 +495,7 @@ let RenameItemRow = (p: {
 let SkillFileTreeRow = (p: {
   depth: number;
   creatingItem: { parentPath: string; kind: SkillFileTreeCreateKind } | null;
+  canWrite: boolean;
   isCreating?: boolean;
   expandedPaths: Set<string>;
   node: SkillFileTreeNode;
@@ -521,7 +522,11 @@ let SkillFileTreeRow = (p: {
   let isOpen = p.expandedPaths.has(p.node.path);
   let creatingInDirectory = p.creatingItem?.parentPath == p.node.path;
   let canDelete =
-    !isDirectory && !p.node.isPending && p.node.name != 'SKILL.md' && !!p.node.itemId;
+    p.canWrite &&
+    !isDirectory &&
+    !p.node.isPending &&
+    p.node.name != 'SKILL.md' &&
+    !!p.node.itemId;
   let documentPath =
     p.node.kind == 'document' && p.node.documentId
       ? p.getDocumentPath(p.node.documentId)
@@ -531,13 +536,16 @@ let SkillFileTreeRow = (p: {
   let [fileError, setFileError] = useState<string | null>(null);
   let isDropTarget = p.dragTargetPath == p.node.path;
   let isEditing = p.editingItemPath == p.node.path;
-  let canDrag = !isDirectory && !p.node.isPending && !!p.node.itemId && !!p.node.parentPath;
+  let canDrag =
+    p.canWrite && !isDirectory && !p.node.isPending && !!p.node.itemId && !!p.node.parentPath;
 
   let moveDraggedItem = async (
     e: DragEvent,
     targetParentPath: string,
     existingNames: string[]
   ) => {
+    if (!p.canWrite) return false;
+
     let draggedItem = getStoreItemDragData(e);
     if (!draggedItem) return false;
 
@@ -606,6 +614,7 @@ let SkillFileTreeRow = (p: {
         }}
         onDragEnd={() => p.onDragTargetChange(null)}
         onDragEnter={e => {
+          if (!p.canWrite) return;
           if (!dragEventHasFiles(e) && !dragEventHasStoreItem(e)) return;
           e.preventDefault();
           p.onDragTargetChange(dropTargetPath);
@@ -615,12 +624,14 @@ let SkillFileTreeRow = (p: {
           p.onDragTargetChange(null);
         }}
         onDragOver={e => {
+          if (!p.canWrite) return;
           if (!dragEventHasFiles(e) && !dragEventHasStoreItem(e)) return;
           e.preventDefault();
           e.dataTransfer.dropEffect = dragEventHasStoreItem(e) ? 'move' : 'copy';
           p.onDragTargetChange(dropTargetPath);
         }}
         onDrop={async e => {
+          if (!p.canWrite) return;
           if (await moveDraggedItem(e, dropTargetPath, p.siblingNames)) return;
           if (!dragEventHasFiles(e)) return;
           e.preventDefault();
@@ -651,7 +662,7 @@ let SkillFileTreeRow = (p: {
               <TreeIcon kind={p.node.kind} />
             </TreeIconWrap>
             <TreeNameWrap>
-              <Text size="1">{getDisplayName(p.node)}</Text>
+              <Text size="2">{getDisplayName(p.node)}</Text>
             </TreeNameWrap>
           </TreeRowLink>
         ) : p.node.kind == 'file' && p.node.fileId ? (
@@ -667,7 +678,7 @@ let SkillFileTreeRow = (p: {
               <TreeIcon kind={p.node.kind} />
             </TreeIconWrap>
             <TreeNameWrap>
-              <Text size="1">{getDisplayName(p.node)}</Text>
+              <Text size="2">{getDisplayName(p.node)}</Text>
             </TreeNameWrap>
           </SkillFilePreviewLightbox>
         ) : (
@@ -678,7 +689,7 @@ let SkillFileTreeRow = (p: {
               <TreeIcon kind={p.node.kind} />
             </TreeIconWrap>
             <TreeNameWrap>
-              <Text size="1">{getDisplayName(p.node)}</Text>
+              <Text size="2">{getDisplayName(p.node)}</Text>
             </TreeNameWrap>
           </TreeLabel>
         )}
@@ -714,7 +725,7 @@ let SkillFileTreeRow = (p: {
               disabled={p.isCreating}
               type="button"
             >
-              <RiMore2Line size={14} />
+              <RiMore2Line size={16} strokeWidth={2.4} />
             </TreeAction>
           </Menu>
         ) : null}
@@ -751,6 +762,8 @@ let SkillFileTreeRow = (p: {
   }
 
   let startDirectoryAction = (itemId: string) => {
+    if (!p.canWrite) return;
+
     if (!isOpen) p.onToggle(p.node.path);
 
     if (itemId == 'file') {
@@ -761,162 +774,179 @@ let SkillFileTreeRow = (p: {
 
     p.onStartCreate(p.node.path, itemId as SkillFileTreeCreateKind);
   };
+  let directoryContextMenuItems = p.canWrite
+    ? [
+        {
+          id: 'file',
+          label: 'Upload File'
+        },
+        {
+          id: 'document',
+          label: 'Create Document'
+        },
+        {
+          id: 'directory',
+          label: 'Create Directory'
+        }
+      ]
+    : [];
+  let directoryRow = (
+    <TreeRowShell
+      $dropTarget={isDropTarget}
+      onClick={e => {
+        if (isNestedTreeActionClick(e)) return;
+        p.onToggle(p.node.path);
+      }}
+      onDragEnter={e => {
+        if (!p.canWrite) return;
+        if (!dragEventHasFiles(e) && !dragEventHasStoreItem(e)) return;
+        e.preventDefault();
+        if (!isOpen) p.onToggle(p.node.path);
+        p.onDragTargetChange(p.node.path);
+      }}
+      onDragLeave={e => {
+        if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+        p.onDragTargetChange(null);
+      }}
+      onDragOver={e => {
+        if (!p.canWrite) return;
+        if (!dragEventHasFiles(e) && !dragEventHasStoreItem(e)) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = dragEventHasStoreItem(e) ? 'move' : 'copy';
+        if (!isOpen) p.onToggle(p.node.path);
+        p.onDragTargetChange(p.node.path);
+      }}
+      onDrop={async e => {
+        if (!p.canWrite) return;
+        if (
+          await moveDraggedItem(
+            e,
+            p.node.path,
+            p.node.children.map(child => child.name)
+          )
+        ) {
+          return;
+        }
+
+        if (!dragEventHasFiles(e)) return;
+        e.preventDefault();
+        p.onDragTargetChange(null);
+
+        let files = Array.from(e.dataTransfer.files);
+        if (files.length == 0) return;
+        let existingNames = new Set(
+          p.node.children.map(child => child.name.trim().toLowerCase())
+        );
+        let acceptedFiles: File[] = [];
+        let rejectedCount = 0;
+
+        for (let file of files) {
+          let normalizedName = file.name.trim().toLowerCase();
+          if (existingNames.has(normalizedName)) {
+            rejectedCount++;
+            continue;
+          }
+
+          existingNames.add(normalizedName);
+          acceptedFiles.push(file);
+        }
+
+        if (rejectedCount > 0) {
+          setFileError(
+            rejectedCount == 1
+              ? 'A file with this name already exists.'
+              : `${rejectedCount} files already exist in this directory.`
+          );
+        } else {
+          setFileError(null);
+        }
+
+        if (acceptedFiles.length == 0) return;
+        if (!isOpen) p.onToggle(p.node.path);
+        await p.onFilesDrop(p.node.path, acceptedFiles);
+      }}
+    >
+      <TreeRowButton
+        onClick={() => p.onToggle(p.node.path)}
+        style={{ padding: 0, background: 'transparent' }}
+        type="button"
+      >
+        <TreeIndent $depth={p.depth} />
+        <TreeChevron $open={isOpen} />
+        <TreeLabel>
+          <TreeIconWrap $kind={p.node.kind}>
+            <TreeIcon kind={p.node.kind} open={isOpen} />
+          </TreeIconWrap>
+          <TreeNameWrap>
+            <Text size="2">{getDisplayName(p.node)}</Text>
+          </TreeNameWrap>
+        </TreeLabel>
+      </TreeRowButton>
+
+      {p.canWrite ? (
+        <>
+          <Menu
+            label={`Add item to ${getDisplayName(p.node)}`}
+            items={[
+              {
+                id: 'file',
+                label: 'Upload File'
+              },
+              {
+                id: 'document',
+                label: 'Create Document'
+              },
+              {
+                id: 'directory',
+                label: 'Create Directory'
+              }
+            ]}
+            onItemClick={startDirectoryAction}
+          >
+            <TreeAction data-tree-action type="button">
+              <RiAddLine size={16} strokeWidth={2.4} />
+            </TreeAction>
+          </Menu>
+          <HiddenFileInput
+            ref={fileInputRef}
+            type="file"
+            onChange={async e => {
+              let file = e.currentTarget.files?.[0];
+              e.currentTarget.value = '';
+              if (!file) return;
+
+              let alreadyExists = p.node.children.some(
+                child => child.name.trim().toLowerCase() == file.name.trim().toLowerCase()
+              );
+
+              if (alreadyExists) {
+                setFileError('A file with this name already exists.');
+                return;
+              }
+
+              setFileError(null);
+              await p.onFileSelect(p.node.path, file);
+            }}
+          />
+        </>
+      ) : null}
+    </TreeRowShell>
+  );
 
   return (
     <RadixCollapsible.Root onOpenChange={() => p.onToggle(p.node.path)} open={isOpen}>
       <TreeItemStack>
-        <ContextMenu
-          label={`Add item to ${getDisplayName(p.node)}`}
-          items={[
-            {
-              id: 'file',
-              label: 'Upload File'
-            },
-            {
-              id: 'document',
-              label: 'Create Document'
-            },
-            {
-              id: 'directory',
-              label: 'Create Directory'
-            }
-          ]}
-          onItemClick={startDirectoryAction}
-        >
-          <TreeRowShell
-            $dropTarget={isDropTarget}
-            onClick={e => {
-              if (isNestedTreeActionClick(e)) return;
-              p.onToggle(p.node.path);
-            }}
-            onDragEnter={e => {
-              if (!dragEventHasFiles(e) && !dragEventHasStoreItem(e)) return;
-              e.preventDefault();
-              if (!isOpen) p.onToggle(p.node.path);
-              p.onDragTargetChange(p.node.path);
-            }}
-            onDragLeave={e => {
-              if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
-              p.onDragTargetChange(null);
-            }}
-            onDragOver={e => {
-              if (!dragEventHasFiles(e) && !dragEventHasStoreItem(e)) return;
-              e.preventDefault();
-              e.dataTransfer.dropEffect = dragEventHasStoreItem(e) ? 'move' : 'copy';
-              if (!isOpen) p.onToggle(p.node.path);
-              p.onDragTargetChange(p.node.path);
-            }}
-            onDrop={async e => {
-              if (
-                await moveDraggedItem(
-                  e,
-                  p.node.path,
-                  p.node.children.map(child => child.name)
-                )
-              ) {
-                return;
-              }
-
-              if (!dragEventHasFiles(e)) return;
-              e.preventDefault();
-              p.onDragTargetChange(null);
-
-              let files = Array.from(e.dataTransfer.files);
-              if (files.length == 0) return;
-              let existingNames = new Set(
-                p.node.children.map(child => child.name.trim().toLowerCase())
-              );
-              let acceptedFiles: File[] = [];
-              let rejectedCount = 0;
-
-              for (let file of files) {
-                let normalizedName = file.name.trim().toLowerCase();
-                if (existingNames.has(normalizedName)) {
-                  rejectedCount++;
-                  continue;
-                }
-
-                existingNames.add(normalizedName);
-                acceptedFiles.push(file);
-              }
-
-              if (rejectedCount > 0) {
-                setFileError(
-                  rejectedCount == 1
-                    ? 'A file with this name already exists.'
-                    : `${rejectedCount} files already exist in this directory.`
-                );
-              } else {
-                setFileError(null);
-              }
-
-              if (acceptedFiles.length == 0) return;
-              if (!isOpen) p.onToggle(p.node.path);
-              await p.onFilesDrop(p.node.path, acceptedFiles);
-            }}
+        {directoryContextMenuItems.length > 0 ? (
+          <ContextMenu
+            label={`Add item to ${getDisplayName(p.node)}`}
+            items={directoryContextMenuItems}
+            onItemClick={startDirectoryAction}
           >
-            <TreeRowButton
-              onClick={() => p.onToggle(p.node.path)}
-              style={{ padding: 0, background: 'transparent' }}
-              type="button"
-            >
-              <TreeIndent $depth={p.depth} />
-              <TreeChevron $open={isOpen} />
-              <TreeLabel>
-                <TreeIconWrap $kind={p.node.kind}>
-                  <TreeIcon kind={p.node.kind} open={isOpen} />
-                </TreeIconWrap>
-                <TreeNameWrap>
-                  <Text size="1">{getDisplayName(p.node)}</Text>
-                </TreeNameWrap>
-              </TreeLabel>
-            </TreeRowButton>
-
-            <Menu
-              label={`Add item to ${getDisplayName(p.node)}`}
-              items={[
-                {
-                  id: 'file',
-                  label: 'Upload File'
-                },
-                {
-                  id: 'document',
-                  label: 'Create Document'
-                },
-                {
-                  id: 'directory',
-                  label: 'Create Directory'
-                }
-              ]}
-              onItemClick={startDirectoryAction}
-            >
-              <TreeAction data-tree-action type="button">
-                <RiAddLine size={14} />
-              </TreeAction>
-            </Menu>
-            <HiddenFileInput
-              ref={fileInputRef}
-              type="file"
-              onChange={async e => {
-                let file = e.currentTarget.files?.[0];
-                e.currentTarget.value = '';
-                if (!file) return;
-
-                let alreadyExists = p.node.children.some(
-                  child => child.name.trim().toLowerCase() == file.name.trim().toLowerCase()
-                );
-
-                if (alreadyExists) {
-                  setFileError('A file with this name already exists.');
-                  return;
-                }
-
-                setFileError(null);
-                await p.onFileSelect(p.node.path, file);
-              }}
-            />
-          </TreeRowShell>
-        </ContextMenu>
+            {directoryRow}
+          </ContextMenu>
+        ) : (
+          directoryRow
+        )}
 
         <RadixCollapsible.Content>
           <ChildrenWrap>
@@ -943,6 +973,7 @@ let SkillFileTreeRow = (p: {
               p.node.children.map(child => (
                 <SkillFileTreeRow
                   creatingItem={p.creatingItem}
+                  canWrite={p.canWrite}
                   depth={p.depth + 1}
                   expandedPaths={p.expandedPaths}
                   isCreating={p.isCreating}
@@ -987,6 +1018,7 @@ let SkillFileTreeInner = (p: {
   onToggle: (path: string) => void;
   emptyLabel?: string;
   creatingItem: { parentPath: string; kind: SkillFileTreeCreateKind } | null;
+  canWrite: boolean;
   isCreating?: boolean;
   onCancelCreate: () => void;
   onCreate: (parentPath: string, kind: SkillFileTreeCreateKind, name: string) => Promise<void>;
@@ -1010,6 +1042,7 @@ let SkillFileTreeInner = (p: {
         p.nodes.map(node => (
           <SkillFileTreeRow
             creatingItem={p.creatingItem}
+            canWrite={p.canWrite}
             depth={0}
             expandedPaths={p.expandedPaths}
             isCreating={p.isCreating}
@@ -1050,6 +1083,7 @@ export let SkillFileTree = (p: {
   expandedPaths: Set<string>;
   onToggle: (path: string) => void;
   emptyLabel?: string;
+  canWrite: boolean;
   isCreating?: boolean;
   onCreate: (parentPath: string, kind: SkillFileTreeCreateKind, name: string) => Promise<void>;
   onDelete: (itemId: string) => Promise<void>;
@@ -1074,6 +1108,7 @@ export let SkillFileTree = (p: {
       editingItemPath={editingItemPath}
       emptyLabel={p.emptyLabel}
       expandedPaths={p.expandedPaths}
+      canWrite={p.canWrite}
       isCreating={p.isCreating}
       nodes={p.nodes}
       onCancelCreate={() => setCreatingItem(null)}

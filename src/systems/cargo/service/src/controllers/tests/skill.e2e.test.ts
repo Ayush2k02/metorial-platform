@@ -1,7 +1,13 @@
+import { flushDocumentDraft } from '@metorial-cargo/module-doc';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { db } from '../../db';
+import { internalStoreTemplateSyncService } from '../../internal';
+import { storeVersionService } from '@metorial-cargo/module-store';
 import { cargoClient } from '../../test/client';
 import { cleanDatabase } from '../../test/setup';
+
+let subtractHours = (date: Date, hours: number) =>
+  new Date(date.getTime() - hours * 60 * 60 * 1000);
 
 let createScope = async () => {
   let tenant = await cargoClient.tenant.upsert({
@@ -35,6 +41,50 @@ let createActor = async (
     name: d.name
   });
 
+let syncStandaloneTemplate = async (storeTemplateId: string) => {
+  let template = await db.storeTemplate.findUniqueOrThrow({
+    where: {
+      id: storeTemplateId
+    },
+    include: {
+      items: true
+    }
+  });
+
+  for (let item of template.items) {
+    await internalStoreTemplateSyncService.refreshStoreTemplateItemHash({
+      storeTemplateItemId: item.id
+    });
+  }
+
+  let hashResult = await internalStoreTemplateSyncService.refreshStoreTemplateHash({
+    storeTemplateId,
+    forceFullReconcile: true
+  });
+  expect(hashResult.missingItemIds).toEqual([]);
+
+  let cursor: string | undefined;
+  while (true) {
+    let targets = await internalStoreTemplateSyncService.listStoreTemplateSyncTargets({
+      storeTemplateId,
+      cursor,
+      limit: 100
+    });
+
+    for (let target of targets.targets) {
+      await internalStoreTemplateSyncService.syncStoreTemplateBackingStore({
+        storeTemplateId,
+        tenantId: target.tenant.id,
+        environmentId: target.environment.id,
+        forceFullReconcile: true
+      });
+    }
+
+    if (!targets.nextCursor) break;
+    cursor = targets.nextCursor;
+  }
+};
+
 describe('cargo skill.e2e', () => {
   beforeEach(async () => {
     await cleanDatabase();
@@ -45,6 +95,10 @@ describe('cargo skill.e2e', () => {
     let actor = await createActor(tenant.id, {
       identifier: 'skill-creator',
       name: 'Skill Creator'
+    });
+    let reader = await createActor(tenant.id, {
+      identifier: 'skill-reader',
+      name: 'Skill Reader'
     });
 
     let created = await cargoClient.skill.create({
@@ -113,6 +167,34 @@ describe('cargo skill.e2e', () => {
     expect(fetched.id).toBe(created.id);
     expect(fetched.store.id).toBe(created.storeId);
 
+    let readerAccess = await cargoClient.skill.upsertActor({
+      tenantId: tenant.id,
+      environmentId: environment.id,
+      skillId: created.id,
+      actorId: reader.id,
+      permissions: ['content_read']
+    });
+    let upgradedReaderAccess = await cargoClient.skill.upsertActor({
+      tenantId: tenant.id,
+      environmentId: environment.id,
+      skillId: created.id,
+      actorId: reader.id,
+      permissions: ['content_read', 'content_write']
+    });
+
+    expect(readerAccess).toMatchObject({
+      skillId: created.id,
+      storeId: created.storeId,
+      actorId: reader.id,
+      permissions: ['content_read']
+    });
+    expect(upgradedReaderAccess).toMatchObject({
+      skillId: created.id,
+      storeId: created.storeId,
+      actorId: reader.id,
+      permissions: ['content_read', 'content_write']
+    });
+
     let updated = await cargoClient.skill.update({
       tenantId: tenant.id,
       environmentId: environment.id,
@@ -172,6 +254,685 @@ describe('cargo skill.e2e', () => {
     expect(listedAfterDelete.items).toHaveLength(0);
     expect(deletedSkill).toBeNull();
     expect(deletedStore).toBeNull();
+  });
+
+  it('sets, replaces, and clears skill images with file references', async () => {
+    let { tenant, environment } = await createScope();
+    let purpose = await cargoClient.filePurpose.upsert({
+      slug: 'skill_image',
+      name: 'Skill Image',
+      ownerType: 'instance',
+      canHaveLinks: true
+    });
+
+    let skill = await cargoClient.skill.create({
+      tenantId: tenant.id,
+      environmentId: environment.id,
+      skillId: 'csk_image',
+      name: 'Image Skill'
+    });
+    let firstFile = await cargoClient.file.create({
+      tenantId: tenant.id,
+      environmentId: environment.id,
+      purpose: purpose.id,
+      storeId: 'store-skill-image-1',
+      name: 'skill-one.png',
+      mimeType: 'image/png',
+      size: 128,
+      title: 'Skill image one'
+    });
+    let secondFile = await cargoClient.file.create({
+      tenantId: tenant.id,
+      environmentId: environment.id,
+      purpose: purpose.id,
+      storeId: 'store-skill-image-2',
+      name: 'skill-two.png',
+      mimeType: 'image/png',
+      size: 256,
+      title: 'Skill image two'
+    });
+
+    let withFirstImage = await cargoClient.skill.update({
+      tenantId: tenant.id,
+      environmentId: environment.id,
+      skillId: skill.id,
+      imageFileId: firstFile.id
+    });
+    let firstImage = withFirstImage.image as any;
+    expect(firstImage).toMatchObject({
+      type: 'file',
+      fileId: firstFile.id,
+      fileLinkId: expect.any(String),
+      fileReferenceId: expect.any(String)
+    });
+
+    let withSecondImage = await cargoClient.skill.update({
+      tenantId: tenant.id,
+      environmentId: environment.id,
+      skillId: skill.id,
+      imageFileId: secondFile.id
+    });
+    let secondImage = withSecondImage.image as any;
+    expect(secondImage).toMatchObject({
+      type: 'file',
+      fileId: secondFile.id,
+      fileLinkId: expect.any(String),
+      fileReferenceId: expect.any(String)
+    });
+    expect(secondImage.fileReferenceId).not.toBe(firstImage.fileReferenceId);
+
+    let oldReference = await db.fileReference.findUnique({
+      where: {
+        id: firstImage.fileReferenceId
+      }
+    });
+    let oldLink = await db.fileLink.findUnique({
+      where: {
+        id: firstImage.fileLinkId
+      }
+    });
+    expect(oldReference).toBeNull();
+    expect(oldLink).toBeNull();
+
+    let referencesAfterReplace = await db.fileReference.findMany({
+      where: {
+        entityType: 'skill',
+        entityId: skill.id
+      }
+    });
+    expect(referencesAfterReplace).toHaveLength(1);
+    expect(referencesAfterReplace[0]!.id).toBe(secondImage.fileReferenceId);
+
+    let cleared = await cargoClient.skill.update({
+      tenantId: tenant.id,
+      environmentId: environment.id,
+      skillId: skill.id,
+      imageFileId: null
+    });
+
+    expect(cleared.image).toEqual({ type: 'default' });
+    expect(
+      await db.fileReference.findUnique({
+        where: {
+          id: secondImage.fileReferenceId
+        }
+      })
+    ).toBeNull();
+    expect(
+      await db.fileLink.findUnique({
+        where: {
+          id: secondImage.fileLinkId
+        }
+      })
+    ).toBeNull();
+  });
+
+  it('manages skill agents from markdown documents in skill stores', async () => {
+    let { tenant, environment } = await createScope();
+    let skill = await cargoClient.skill.create({
+      tenantId: tenant.id,
+      environmentId: environment.id,
+      skillId: 'csk_agents',
+      name: 'Agent Skill'
+    });
+
+    let createdAgent = await cargoClient.skillAgent.create({
+      tenantId: tenant.id,
+      environmentId: environment.id,
+      skillId: skill.id,
+      name: 'Research Assistant',
+      description: 'Find useful information',
+      content: 'agent instructions'
+    });
+
+    expect(createdAgent).toMatchObject({
+      skillId: skill.id,
+      name: 'Research Assistant',
+      description: 'Find useful information',
+      slug: 'research-assistant',
+      status: 'active',
+      path: '/agents/research-assistant.md',
+      documentId: expect.any(String),
+      storeItemId: expect.any(String)
+    });
+
+    let updatedAgent = await cargoClient.skillAgent.update({
+      tenantId: tenant.id,
+      environmentId: environment.id,
+      skillAgentId: createdAgent.id,
+      name: 'Research Lead',
+      description: null
+    });
+
+    expect(updatedAgent).toMatchObject({
+      id: createdAgent.id,
+      name: 'Research Lead',
+      description: null,
+      slug: 'research-assistant',
+      path: '/agents/research-assistant.md'
+    });
+
+    await expect(
+      cargoClient.document.delete({
+        tenantId: tenant.id,
+        environmentId: environment.id,
+        documentId: createdAgent.documentId
+      })
+    ).rejects.toThrow('Cannot delete document: it is linked to an active skill agent');
+
+    let createdDocument = await cargoClient.document.get({
+      tenantId: tenant.id,
+      environmentId: environment.id,
+      documentId: createdAgent.documentId
+    });
+
+    await expect(
+      cargoClient.file.delete({
+        tenantId: tenant.id,
+        environmentId: environment.id,
+        fileId: createdDocument.fileId
+      })
+    ).rejects.toThrow('Cannot delete file: it is linked to an active skill agent');
+
+    let manualDocument = await cargoClient.document.create({
+      tenantId: tenant.id,
+      environmentId: environment.id,
+      title: 'Manual Agent',
+      content: 'manual instructions',
+      store: {
+        id: skill.storeId,
+        path: '/agents/manual.md'
+      }
+    });
+
+    let listedAfterManual = await cargoClient.skillAgent.list({
+      tenantId: tenant.id,
+      environmentId: environment.id,
+      skillId: skill.id,
+      limit: 10
+    });
+    let manualAgent = listedAfterManual.items.find(
+      item => item.documentId === manualDocument.id
+    )!;
+
+    expect(manualAgent).toMatchObject({
+      name: 'Manual Agent',
+      slug: 'manual',
+      path: '/agents/manual.md',
+      status: 'active'
+    });
+
+    await cargoClient.store.modifyItems({
+      tenantId: tenant.id,
+      environmentId: environment.id,
+      storeId: skill.storeId,
+      operations: [
+        {
+          type: 'modify',
+          itemId: manualAgent.storeItemId,
+          path: '/agents/manual-renamed.md'
+        }
+      ]
+    });
+
+    let renamedAgent = await cargoClient.skillAgent.get({
+      tenantId: tenant.id,
+      environmentId: environment.id,
+      skillAgentId: manualAgent.id
+    });
+
+    expect(renamedAgent).toMatchObject({
+      name: 'manual-renamed',
+      slug: 'manual-renamed',
+      path: '/agents/manual-renamed.md',
+      status: 'active'
+    });
+
+    await cargoClient.store.modifyItems({
+      tenantId: tenant.id,
+      environmentId: environment.id,
+      storeId: skill.storeId,
+      operations: [
+        {
+          type: 'modify',
+          itemId: renamedAgent.storeItemId,
+          path: '/docs/manual-renamed.md'
+        }
+      ]
+    });
+
+    let archivedAfterMove = await cargoClient.skillAgent.list({
+      tenantId: tenant.id,
+      environmentId: environment.id,
+      skillId: skill.id,
+      includeArchived: true,
+      limit: 10
+    });
+    let movedAgent = archivedAfterMove.items.find(item => item.id === manualAgent.id)!;
+
+    expect(movedAgent).toMatchObject({
+      status: 'archived',
+      storeItemId: undefined,
+      archivedAt: expect.any(Date)
+    });
+
+    let deletedAgent = await cargoClient.skillAgent.delete({
+      tenantId: tenant.id,
+      environmentId: environment.id,
+      skillAgentId: createdAgent.id
+    });
+    let removedStoreItem = await db.storeItem.findFirst({
+      where: {
+        id: createdAgent.storeItemId
+      }
+    });
+    let deletedDocument = await cargoClient.document.delete({
+      tenantId: tenant.id,
+      environmentId: environment.id,
+      documentId: createdAgent.documentId
+    });
+
+    expect(deletedAgent.status).toBe('archived');
+    expect(deletedAgent.storeItemId).toBeUndefined();
+    expect(removedStoreItem).toBeNull();
+    expect(deletedDocument.status).toBe('deleted');
+
+    let purpose = await cargoClient.filePurpose.upsert({
+      slug: 'skill_agent_restricted_file',
+      name: 'Skill Agent Restricted File',
+      ownerType: 'organization',
+      canHaveLinks: true
+    });
+
+    await expect(
+      cargoClient.file.create({
+        tenantId: tenant.id,
+        environmentId: environment.id,
+        purpose: purpose.id,
+        storeId: 'skill-agent-restricted-file',
+        name: 'bad.md',
+        mimeType: 'text/markdown',
+        size: 10,
+        store: {
+          id: skill.storeId,
+          path: '/agents/bad.md'
+        }
+      })
+    ).rejects.toThrow('Only markdown documents can be added to the agents directory');
+
+    await expect(
+      cargoClient.document.create({
+        tenantId: tenant.id,
+        environmentId: environment.id,
+        title: 'Bad Agent',
+        content: 'bad',
+        store: {
+          id: skill.storeId,
+          path: '/agents/bad.txt'
+        }
+      })
+    ).rejects.toThrow('Only markdown documents can be added to the agents directory');
+
+    await expect(
+      cargoClient.store.modifyItems({
+        tenantId: tenant.id,
+        environmentId: environment.id,
+        storeId: skill.storeId,
+        operations: [
+          {
+            type: 'add',
+            path: '/agents/folder/'
+          }
+        ]
+      })
+    ).rejects.toThrow('Only markdown documents can be added to the agents directory');
+
+    let skillDocument = await cargoClient.document.create({
+      tenantId: tenant.id,
+      environmentId: environment.id,
+      title: 'Skill Root',
+      content: 'root instructions',
+      store: {
+        id: skill.storeId,
+        path: '/SKILL.md'
+      }
+    });
+    let skillDocumentItem = (
+      await cargoClient.storeItem.list({
+        tenantId: tenant.id,
+        environmentId: environment.id,
+        storeId: skill.storeId,
+        documentIds: [skillDocument.id],
+        limit: 10
+      })
+    ).items[0]!;
+
+    await expect(
+      cargoClient.store.modifyItems({
+        tenantId: tenant.id,
+        environmentId: environment.id,
+        storeId: skill.storeId,
+        operations: [
+          {
+            type: 'remove',
+            itemId: skillDocumentItem.id
+          }
+        ]
+      })
+    ).rejects.toThrow('SKILL.md cannot be removed from a skill store');
+
+    await expect(
+      cargoClient.store.modifyItems({
+        tenantId: tenant.id,
+        environmentId: environment.id,
+        storeId: skill.storeId,
+        operations: [
+          {
+            type: 'modify',
+            itemId: skillDocumentItem.id,
+            path: '/docs/SKILL.md'
+          }
+        ]
+      })
+    ).rejects.toThrow('SKILL.md cannot be moved in a skill store');
+
+    await expect(
+      cargoClient.file.create({
+        tenantId: tenant.id,
+        environmentId: environment.id,
+        purpose: purpose.id,
+        storeId: 'skill-root-file',
+        name: 'SKILL.md',
+        mimeType: 'text/markdown',
+        size: 10,
+        store: {
+          id: skill.storeId,
+          path: '/SKILL.md'
+        }
+      })
+    ).rejects.toThrow('SKILL.md is reserved for documents in skill stores');
+
+    await expect(
+      cargoClient.store.modifyItems({
+        tenantId: tenant.id,
+        environmentId: environment.id,
+        storeId: skill.storeId,
+        operations: [
+          {
+            type: 'add',
+            path: '/docs/SKILL.md/'
+          }
+        ]
+      })
+    ).rejects.toThrow('SKILL.md is reserved for documents in skill stores');
+  });
+
+  it('creates skill versions for store snapshots and resolves document version content', async () => {
+    let { tenant, environment } = await createScope();
+    let skill = await cargoClient.skill.create({
+      tenantId: tenant.id,
+      environmentId: environment.id,
+      skillId: 'csk_versioned',
+      name: 'Versioned Skill'
+    });
+    let document = await cargoClient.document.create({
+      tenantId: tenant.id,
+      environmentId: environment.id,
+      title: 'Instructions',
+      content: 'first content',
+      store: {
+        id: skill.storeId,
+        path: '/instructions.md'
+      }
+    });
+    let staleDirtyAt = subtractHours(new Date(), 2);
+
+    await db.store.update({
+      where: {
+        id: skill.storeId
+      },
+      data: {
+        dirtyAt: staleDirtyAt
+      }
+    });
+
+    let snapshotResult = await storeVersionService.createStoreVersionSnapshot({
+      storeId: skill.storeId,
+      expectedDirtyAt: staleDirtyAt
+    });
+
+    expect(snapshotResult?.alreadyExisted).toBe(false);
+
+    await db.store.update({
+      where: {
+        id: skill.storeId
+      },
+      data: {
+        dirtyAt: staleDirtyAt
+      }
+    });
+
+    let idempotentResult = await storeVersionService.createStoreVersionSnapshot({
+      storeId: skill.storeId,
+      expectedDirtyAt: staleDirtyAt
+    });
+    let skillVersionsAfterRetry = await db.skillVersion.findMany({
+      where: {
+        skill: {
+          id: skill.id
+        }
+      }
+    });
+
+    expect(idempotentResult?.alreadyExisted).toBe(true);
+    expect(skillVersionsAfterRetry).toHaveLength(1);
+
+    await db.documentVersion.update({
+      where: {
+        id: document.currentVersionId!
+      },
+      data: {
+        createdAt: subtractHours(new Date(), 4)
+      }
+    });
+
+    await cargoClient.document.update({
+      tenantId: tenant.id,
+      environmentId: environment.id,
+      documentId: document.id,
+      content: 'second content'
+    });
+    await flushDocumentDraft({
+      documentId: document.id,
+      force: true
+    });
+
+    let currentDocument = await cargoClient.document.get({
+      tenantId: tenant.id,
+      environmentId: environment.id,
+      documentId: document.id
+    });
+    let listed = await cargoClient.skillVersion.list({
+      tenantId: tenant.id,
+      environmentId: environment.id,
+      skillId: skill.id,
+      limit: 10
+    });
+    let fetched = await cargoClient.skillVersion.get({
+      tenantId: tenant.id,
+      environmentId: environment.id,
+      skillVersionId: listed.items[0]!.id
+    });
+    let snapshot = await cargoClient.skillVersion.getSnapshot({
+      tenantId: tenant.id,
+      environmentId: environment.id,
+      skillId: skill.id,
+      skillVersionId: listed.items[0]!.id
+    });
+    let documentItem = snapshot.items.find(item => item.documentId === document.id);
+
+    expect(currentDocument.content).toBe('second content');
+    expect(listed.items).toHaveLength(1);
+    expect(listed.items[0]).toMatchObject({
+      skillId: skill.id,
+      storeId: skill.storeId,
+      storeVersionId: snapshotResult?.version.id,
+      versionNumber: 1
+    });
+    expect(fetched.id).toBe(listed.items[0]!.id);
+    expect(snapshot).toMatchObject({
+      id: listed.items[0]!.id,
+      skillId: skill.id,
+      storeId: skill.storeId,
+      storeVersionId: snapshotResult?.version.id,
+      versionNumber: 1
+    });
+    expect(documentItem).toMatchObject({
+      kind: 'document',
+      path: '/instructions.md',
+      documentId: document.id,
+      documentVersionId: document.currentVersionId,
+      content: 'first content'
+    });
+  });
+
+  it('tracks skill participants from creator, store access, use, and forks', async () => {
+    let { tenant, environment } = await createScope();
+    let creator = await createActor(tenant.id, {
+      identifier: 'skill-participant-creator',
+      name: 'Skill Participant Creator'
+    });
+    let viewer = await createActor(tenant.id, {
+      identifier: 'skill-participant-viewer',
+      name: 'Skill Participant Viewer'
+    });
+    let editor = await createActor(tenant.id, {
+      identifier: 'skill-participant-editor',
+      name: 'Skill Participant Editor'
+    });
+    let forker = await createActor(tenant.id, {
+      identifier: 'skill-participant-forker',
+      name: 'Skill Participant Forker'
+    });
+
+    let parent = await cargoClient.skill.create({
+      tenantId: tenant.id,
+      environmentId: environment.id,
+      skillId: 'csk_participant_parent',
+      actorId: creator.id,
+      name: 'Participant Parent'
+    });
+
+    let afterCreate = await cargoClient.skillParticipant.list({
+      tenantId: tenant.id,
+      environmentId: environment.id,
+      skillId: parent.id,
+      limit: 10
+    });
+    let creatorParticipant = afterCreate.items.find(item => item.actor.id === creator.id);
+
+    expect(creatorParticipant).toMatchObject({
+      object: 'cargo#skillParticipant',
+      skillId: parent.id,
+      roles: expect.arrayContaining(['creator', 'editor']),
+      actor: {
+        id: creator.id
+      }
+    });
+
+    let used = await cargoClient.skill.markSkillUse({
+      tenantId: tenant.id,
+      environmentId: environment.id,
+      skillId: parent.id,
+      actorId: creator.id
+    });
+
+    expect(used).toMatchObject({
+      skillId: parent.id,
+      roles: expect.arrayContaining(['creator', 'editor', 'user']),
+      actor: {
+        id: creator.id
+      }
+    });
+
+    await cargoClient.store.get({
+      tenantId: tenant.id,
+      environmentId: environment.id,
+      storeId: parent.storeId,
+      actorId: viewer.id,
+      defaultPermissions: ['content_read']
+    });
+    await cargoClient.skill.upsertActor({
+      tenantId: tenant.id,
+      environmentId: environment.id,
+      skillId: parent.id,
+      actorId: editor.id,
+      permissions: ['content_read', 'content_write']
+    });
+
+    let afterStoreSync = await cargoClient.skillParticipant.list({
+      tenantId: tenant.id,
+      environmentId: environment.id,
+      skillId: parent.id,
+      limit: 10
+    });
+    let viewerParticipant = afterStoreSync.items.find(item => item.actor.id === viewer.id);
+    let editorParticipant = afterStoreSync.items.find(item => item.actor.id === editor.id);
+
+    expect(viewerParticipant).toMatchObject({
+      skillId: parent.id,
+      roles: ['viewer'],
+      actor: {
+        id: viewer.id
+      }
+    });
+    expect(editorParticipant).toMatchObject({
+      skillId: parent.id,
+      roles: ['editor'],
+      actor: {
+        id: editor.id
+      }
+    });
+
+    let fetchedViewer = await cargoClient.skillParticipant.get({
+      tenantId: tenant.id,
+      environmentId: environment.id,
+      skillParticipantId: viewerParticipant!.id
+    });
+
+    expect(fetchedViewer).toMatchObject({
+      id: viewerParticipant!.id,
+      skillId: parent.id,
+      roles: ['viewer']
+    });
+
+    await cargoClient.skill.create({
+      tenantId: tenant.id,
+      environmentId: environment.id,
+      skillId: 'csk_participant_child_fork',
+      actorId: forker.id,
+      parentSkill: {
+        skillId: parent.id,
+        type: 'fork'
+      },
+      name: 'Participant Child Fork'
+    });
+
+    let afterFork = await cargoClient.skillParticipant.list({
+      tenantId: tenant.id,
+      environmentId: environment.id,
+      skillId: parent.id,
+      limit: 10
+    });
+    let forkerParticipant = afterFork.items.find(item => item.actor.id === forker.id);
+
+    expect(forkerParticipant).toMatchObject({
+      skillId: parent.id,
+      roles: ['forker'],
+      actor: {
+        id: forker.id
+      }
+    });
   });
 
   it('creates skills from skill-template parents by cloning the underlying store template', async () => {
@@ -264,11 +1025,15 @@ describe('cargo skill.e2e', () => {
       storeId: expect.any(String),
       parentSkillTemplateId: skillTemplate.id
     });
+    expect(skillTemplate.storeId).toBe(sourceStore.id);
+    expect(skillTemplate.storeTemplate.storeId).toBe(sourceStore.id);
     expect(skill.parentSkillId).toBeUndefined();
     expect(skill.store.cloneType).toBe('duplicate');
     expect(skillRecord?.parentSkillTemplateOid).toBe(skillTemplateRecord?.oid);
     expect(skillRecord?.createdByTenantActorOid).toBeTruthy();
-    expect(createdStoreRecord?.parentStoreTemplateOid).toBe(skillTemplateRecord?.storeTemplateOid);
+    expect(createdStoreRecord?.parentStoreTemplateOid).toBe(
+      skillTemplateRecord?.storeTemplateOid
+    );
     expect(createdStoreRecord?.createdByTenantActorOid).toBeTruthy();
     expect(createdItems.items.map(item => item.path)).toContain('/docs/readme.md');
     expect(createdDocument.content).toBe('template-backed content');
@@ -321,7 +1086,8 @@ describe('cargo skill.e2e', () => {
     let templateSourceDocument = await cargoClient.document.get({
       tenantId: tenant.id,
       environmentId: environment.id,
-      documentId: templateSourceItems.items.find(item => item.path === '/docs/readme.md')!.documentId!
+      documentId: templateSourceItems.items.find(item => item.path === '/docs/readme.md')!
+        .documentId!
     });
 
     await cargoClient.document.create({
@@ -446,7 +1212,9 @@ describe('cargo skill.e2e', () => {
         storeId: skill.storeId,
         name: 'Invalid Template Source'
       })
-    ).rejects.toThrow('Provide exactly one of skillId, storeId, or items when creating a skill template');
+    ).rejects.toThrow(
+      'Provide exactly one of skillId, storeId, or items when creating a skill template'
+    );
   });
 
   it('lists and gets global skill templates but only mutates matching scoped templates', async () => {
@@ -488,6 +1256,41 @@ describe('cargo skill.e2e', () => {
         }
       ]
     });
+    await syncStandaloneTemplate(globalTemplate.storeTemplateId);
+    await syncStandaloneTemplate(scopedTemplate.storeTemplateId);
+
+    let globalBacking = await db.storeTemplateBacking.findFirstOrThrow({
+      where: {
+        storeTemplate: {
+          id: globalTemplate.storeTemplateId
+        },
+        tenant: {
+          id: tenant.id
+        },
+        environment: {
+          id: environment.id
+        }
+      },
+      include: {
+        store: true
+      }
+    });
+    let scopedBacking = await db.storeTemplateBacking.findFirstOrThrow({
+      where: {
+        storeTemplate: {
+          id: scopedTemplate.storeTemplateId
+        },
+        tenant: {
+          id: tenant.id
+        },
+        environment: {
+          id: environment.id
+        }
+      },
+      include: {
+        store: true
+      }
+    });
 
     let listed = await cargoClient.skillTemplate.list({
       tenantId: tenant.id,
@@ -499,11 +1302,33 @@ describe('cargo skill.e2e', () => {
       environmentId: environment.id,
       skillTemplateId: globalTemplate.id
     });
+    let fetchedMany = await cargoClient.skillTemplate.getMany({
+      tenantId: tenant.id,
+      environmentId: environment.id,
+      skillTemplateIds: [globalTemplate.id, scopedTemplate.id, 'cskt_missing_template']
+    });
 
     expect(listed.items.map(item => item.id).sort()).toEqual(
       [globalTemplate.id, scopedTemplate.id].sort()
     );
     expect(fetchedGlobal.id).toBe(globalTemplate.id);
+    expect(fetchedMany.map(item => item.id).sort()).toEqual(
+      [globalTemplate.id, scopedTemplate.id].sort()
+    );
+    expect(listed.items.find(item => item.id === globalTemplate.id)?.storeId).toBe(
+      globalBacking.store.id
+    );
+    expect(listed.items.find(item => item.id === scopedTemplate.id)?.storeId).toBe(
+      scopedBacking.store.id
+    );
+    expect(fetchedGlobal.storeId).toBe(globalBacking.store.id);
+    expect(fetchedGlobal.storeTemplate.storeId).toBe(globalBacking.store.id);
+    expect(fetchedMany.find(item => item.id === globalTemplate.id)?.storeId).toBe(
+      globalBacking.store.id
+    );
+    expect(fetchedMany.find(item => item.id === scopedTemplate.id)?.storeId).toBe(
+      scopedBacking.store.id
+    );
 
     await expect(
       cargoClient.skillTemplate.delete({
@@ -522,7 +1347,7 @@ describe('cargo skill.e2e', () => {
         skillTemplateId: scopedTemplate.id,
         name: 'Wrong Scope Update'
       })
-    ).rejects.toThrow('skillTemplate');
+    ).rejects.toThrow('skill.template');
 
     let updated = await cargoClient.skillTemplate.update({
       tenantId: tenant.id,

@@ -43,6 +43,7 @@ import {
   MetorialDashboardInstanceIntegrationProvidersEndpoint,
   MetorialDashboardInstanceIntegrationsEndpoint,
   MetorialDashboardInstanceIntegrationSetupSessionsEndpoint,
+  MetorialDashboardInstanceMagicMcpEndpointsEndpoint,
   MetorialDashboardInstanceMagicMcpGroupsEndpoint,
   MetorialDashboardInstanceMagicMcpServersEndpoint,
   MetorialDashboardInstanceMagicMcpServersProvidersEndpoint,
@@ -100,8 +101,15 @@ import {
   MetorialDashboardInstanceSessionsProvidersEndpoint,
   MetorialDashboardInstanceSessionTemplatesEndpoint,
   MetorialDashboardInstanceSessionTemplatesProvidersEndpoint,
+  MetorialDashboardInstanceSkillGroupsEndpoint,
+  MetorialDashboardInstanceSkillGroupsItemsEndpoint,
+  MetorialDashboardInstanceSkillsAgentsEndpoint,
+  MetorialDashboardInstanceSkillsConfigurationsEndpoint,
   MetorialDashboardInstanceSkillsEndpoint,
   MetorialDashboardInstanceSkillsItemsEndpoint,
+  MetorialDashboardInstanceSkillsParticipantsEndpoint,
+  MetorialDashboardInstanceSkillsVersionsEndpoint,
+  MetorialDashboardInstanceSkillsVersionsSnapshotEndpoint,
   MetorialDashboardInstanceSkillTemplatesEndpoint,
   MetorialDashboardInstanceSkillTemplatesItemsEndpoint,
   MetorialDashboardInstanceStoresEndpoint,
@@ -357,15 +365,29 @@ let createAssistantRequestDeltaConnection = (
 
 export let createMetorialDashboardSDK = sdkBuilder.build(
   (soft: {
-    apiKey?: `${MetorialKeyPrefix}${string}` | string;
     apiVersion?: '2025-01-01-dashboard';
     headers?: Record<string, string>;
     apiHost?: string;
     organizationId?: string;
     instanceId?: string;
     metorialInstance?: string;
+
+    consumer?: {
+      apiKey: `${MetorialKeyPrefix}${string}` | string;
+      consumerToken: string;
+    };
   }) => ({
     ...soft,
+
+    apiKey: soft.consumer?.apiKey,
+    headers: {
+      ...soft.headers,
+      ...(soft.consumer
+        ? {
+            'Metorial-Consumer-Session-Client-Secret': soft.consumer.consumerToken
+          }
+        : {})
+    },
 
     apiVersion: '2025-01-01-dashboard',
     fetch: (a: any, b: any) => {
@@ -373,10 +395,14 @@ export let createMetorialDashboardSDK = sdkBuilder.build(
       if (soft.metorialInstance) {
         url.searchParams.set('_m', soft.metorialInstance);
       }
+      if (soft.consumer) {
+        url.searchParams.set('_c', '1');
+      }
       a = url.toString();
 
       return fetchWithRetryAndLogging(a, b);
     },
+
     enableDebugLogging: true
   })
 )(manager => ({
@@ -449,11 +475,21 @@ export let createMetorialDashboardSDK = sdkBuilder.build(
   }),
 
   skills: Object.assign(new MetorialDashboardInstanceSkillsEndpoint(manager), {
-    items: new MetorialDashboardInstanceSkillsItemsEndpoint(manager)
+    agents: new MetorialDashboardInstanceSkillsAgentsEndpoint(manager),
+    configurations: new MetorialDashboardInstanceSkillsConfigurationsEndpoint(manager),
+    items: new MetorialDashboardInstanceSkillsItemsEndpoint(manager),
+    participants: new MetorialDashboardInstanceSkillsParticipantsEndpoint(manager),
+    versions: Object.assign(new MetorialDashboardInstanceSkillsVersionsEndpoint(manager), {
+      snapshot: new MetorialDashboardInstanceSkillsVersionsSnapshotEndpoint(manager)
+    })
   }),
 
   skillTemplates: Object.assign(new MetorialDashboardInstanceSkillTemplatesEndpoint(manager), {
     items: new MetorialDashboardInstanceSkillTemplatesItemsEndpoint(manager)
+  }),
+
+  skillGroups: Object.assign(new MetorialDashboardInstanceSkillGroupsEndpoint(manager), {
+    items: new MetorialDashboardInstanceSkillGroupsItemsEndpoint(manager)
   }),
 
   magicMcp: {
@@ -463,7 +499,8 @@ export let createMetorialDashboardSDK = sdkBuilder.build(
     }),
     sessions: new MetorialDashboardInstanceMagicMcpSessionsEndpoint(manager),
     tokens: new MetorialDashboardInstanceMagicMcpTokensEndpoint(manager),
-    groups: new MetorialDashboardInstanceMagicMcpGroupsEndpoint(manager)
+    groups: new MetorialDashboardInstanceMagicMcpGroupsEndpoint(manager),
+    endpoints: new MetorialDashboardInstanceMagicMcpEndpointsEndpoint(manager)
   },
 
   portals: Object.assign(new MetorialDashboardInstancePortalsEndpoint(manager), {

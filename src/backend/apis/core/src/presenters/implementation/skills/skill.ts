@@ -1,16 +1,80 @@
 import { v } from '@lowerdeck/validation';
+import { getImageUrl } from '@metorial/db';
+import { SubspaceSkill } from '@metorial/module-subspace';
 import { Presenter } from '@metorial/presenter';
 import { skillType } from '../../types';
+import {
+  documentParticipantActorSchema,
+  presentDocumentParticipantActor
+} from '../files/documentParticipant';
 import { v1IntegrationPreviewPresenter, v1ProviderPreview } from '../provider';
 
-export let v1SkillPresenter = Presenter.create(skillType)
-  .presenter(async ({ skill }) => ({
+export let v1SkillPreviewPresenter = Object.assign(
+  (
+    skill: Pick<
+      SubspaceSkill,
+      | 'id'
+      | 'status'
+      | 'slug'
+      | 'name'
+      | 'description'
+      | 'image'
+      | 'clientName'
+      | 'clientDescription'
+      | 'clientMetadata'
+      | 'license'
+      | 'compatibility'
+      | 'metadata'
+      | 'createdAt'
+      | 'updatedAt'
+    >
+  ) => ({
     object: 'skill' as const,
     id: skill.id,
     status: skill.status,
     slug: skill.slug,
     name: skill.name,
     description: skill.description,
+    image_url: getImageUrl(skill),
+    client_name: skill.clientName,
+    client_description: skill.clientDescription,
+    client_metadata: skill.clientMetadata,
+    license: skill.license,
+    compatibility: skill.compatibility,
+    metadata: skill.metadata,
+    created_at: skill.createdAt,
+    updated_at: skill.updatedAt
+  }),
+  {
+    schema: v.object({
+      object: v.literal('skill'),
+      id: v.string(),
+      status: v.enumOf(['active', 'archived', 'deleted']),
+      slug: v.string(),
+      name: v.string(),
+      description: v.nullable(v.string()),
+      image_url: v.string(),
+      client_name: v.string(),
+      client_description: v.nullable(v.string()),
+      client_metadata: v.nullable(v.record(v.any())),
+      license: v.nullable(v.string()),
+      compatibility: v.nullable(v.string()),
+      metadata: v.nullable(v.record(v.any())),
+      created_at: v.date(),
+      updated_at: v.date()
+    })
+  }
+);
+
+export let v1SkillPresenter = Presenter.create(skillType)
+  .presenter(async ({ skill }, opts) => ({
+    object: 'skill' as const,
+    id: skill.id,
+    status: skill.status,
+    slug: skill.slug,
+    name: skill.name,
+    description: skill.description,
+    image_url: await getImageUrl(skill.localSkill),
     client_name: skill.clientName,
     client_description: skill.clientDescription,
     client_metadata: skill.clientMetadata,
@@ -22,7 +86,25 @@ export let v1SkillPresenter = Presenter.create(skillType)
       object: 'skill.hierarchy' as const,
       type: skill.hierarchy.type,
       parent_skill_id: skill.hierarchy.parentSkillId,
-      fork_id: skill.hierarchy.forkId,
+      creator: skill.hierarchy.creator
+        ? await presentDocumentParticipantActor(skill.hierarchy.creator, opts)
+        : null,
+      fork: skill.hierarchy.fork
+        ? {
+            id: skill.hierarchy.fork.id,
+            parent_skill_id: skill.hierarchy.fork.parentSkillId,
+            creator: skill.hierarchy.fork.creator
+              ? await presentDocumentParticipantActor(skill.hierarchy.fork.creator, opts)
+              : null,
+            original_creator: skill.hierarchy.fork.originalCreator
+              ? await presentDocumentParticipantActor(
+                  skill.hierarchy.fork.originalCreator,
+                  opts
+                )
+              : null,
+            created_at: skill.hierarchy.fork.createdAt
+          }
+        : null,
       entity: {
         object: 'skill.entity' as const,
         id: skill.hierarchy.entity.id,
@@ -47,6 +129,7 @@ export let v1SkillPresenter = Presenter.create(skillType)
       slug: v.string(),
       name: v.string(),
       description: v.nullable(v.string()),
+      image_url: v.string(),
       client_name: v.string(),
       client_description: v.nullable(v.string()),
       client_metadata: v.nullable(v.record(v.any())),
@@ -58,7 +141,16 @@ export let v1SkillPresenter = Presenter.create(skillType)
         object: v.literal('skill.hierarchy'),
         type: v.enumOf(['root', 'fork', 'duplicated']),
         parent_skill_id: v.nullable(v.string()),
-        fork_id: v.nullable(v.string()),
+        creator: v.nullable(documentParticipantActorSchema),
+        fork: v.nullable(
+          v.object({
+            id: v.string(),
+            parent_skill_id: v.string(),
+            creator: v.nullable(documentParticipantActorSchema),
+            original_creator: v.nullable(documentParticipantActorSchema),
+            created_at: v.date()
+          })
+        ),
         entity: v.object({
           object: v.literal('skill.entity'),
           id: v.string(),

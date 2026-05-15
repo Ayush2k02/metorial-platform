@@ -2,10 +2,14 @@ import { renderWithLoader, renderWithPagination } from '@metorial/data-hooks';
 import {
   type IntegrationPreview,
   type SkillItem,
+  type SkillTemplateItem,
   useAllProviderListings,
   useAllSkillItems,
+  useAllSkillTemplateItems,
   useCreateSkillItem,
+  useCreateSkillTemplateItem,
   useDeleteSkillItem,
+  useDeleteSkillTemplateItem,
   useIntegrations,
   useProviderListings
 } from '@metorial/state';
@@ -13,7 +17,6 @@ import {
   Avatar,
   Badge,
   Button,
-  Entity,
   Input,
   Menu,
   Panel,
@@ -22,7 +25,7 @@ import {
   showModal,
   theme
 } from '@metorial/ui';
-import { Box, ItemGrid } from '@metorial/ui-product';
+import { Box, ItemGrid, Table } from '@metorial/ui-product';
 import { RiAddLine, RiMore2Line } from '@remixicon/react';
 import { useMemo, useState } from 'react';
 import styled from 'styled-components';
@@ -32,15 +35,18 @@ let EmptyState = styled.div`
   padding: 8px 0;
 `;
 
-let Items = styled.div`
+let ItemName = styled.div`
   display: flex;
-  flex-direction: column;
+  align-items: center;
   gap: 10px;
+  padding: 5px 0;
 `;
 
 let Actions = styled.div`
-  display: inline-flex;
+  width: 100%;
+  display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 6px;
 `;
 
@@ -79,11 +85,11 @@ let ProviderAvatarStack = styled.div`
   align-items: center;
 `;
 
-let ProviderAvatarItem = styled.div<{ $index: number }>`
+let ProviderAvatarItem = styled.div<{ $index: number; $radius: number }>`
   position: relative;
   z-index: ${p => 10 - p.$index};
   margin-left: ${p => (p.$index === 0 ? '0' : '-8px')};
-  border-radius: 8px;
+  border-radius: ${p => p.$radius}px;
   box-shadow: 0 0 0 2px ${theme.colors.background};
 `;
 
@@ -94,9 +100,10 @@ let truncate = (value: string | null | undefined, length = 100) => {
 };
 
 type SkillItemPickerKind = 'provider' | 'integration';
+type LinkedProviderItem = SkillItem | SkillTemplateItem;
 
 let getSkillItemEntity = (
-  item: SkillItem,
+  item: LinkedProviderItem,
   providerListings: Map<string, { name?: string | null; imageUrl?: string | null }>
 ) => {
   if (item.type === 'provider' && item.provider) {
@@ -130,11 +137,13 @@ let IntegrationProviderAvatarStack = (p: {
   fallbackName: string;
   providerListings: Map<string, { name?: string | null; imageUrl?: string | null }>;
   size?: number;
+  radius?: number;
 }) => {
   let visibleProviders = (p.integration?.providers ?? []).slice(0, 5);
+  let radius = p.radius ?? 8;
 
   if (visibleProviders.length === 0) {
-    return <Avatar entity={{ name: p.fallbackName }} size={p.size ?? 30} radius={8} />;
+    return <Avatar entity={{ name: p.fallbackName }} size={p.size ?? 30} radius={radius} />;
   }
 
   return (
@@ -144,14 +153,18 @@ let IntegrationProviderAvatarStack = (p: {
         let name = listing?.name ?? provider.provider.name ?? provider.provider.slug;
 
         return (
-          <ProviderAvatarItem key={provider.id ?? provider.provider.id} $index={idx}>
+          <ProviderAvatarItem
+            key={provider.id ?? provider.provider.id}
+            $index={idx}
+            $radius={radius}
+          >
             <Avatar
               entity={{
                 name,
                 photoUrl: listing?.imageUrl ?? undefined
               }}
               size={p.size ?? 30}
-              radius={8}
+              radius={radius}
               noTooltip
               imageFit="contain"
             />
@@ -162,14 +175,12 @@ let IntegrationProviderAvatarStack = (p: {
   );
 };
 
-let SkillItemRow = (p: {
-  instanceId: string;
-  skillId: string;
-  item: SkillItem;
+let getSkillItemTableRow = (p: {
+  item: LinkedProviderItem;
   providerListings: Map<string, { name?: string | null; imageUrl?: string | null }>;
   integrationLookup: Map<string, IntegrationPreview>;
   isDeleting: boolean;
-  onDelete: (item: SkillItem) => void;
+  onDelete?: (item: LinkedProviderItem) => void;
 }) => {
   let entity = getSkillItemEntity(p.item, p.providerListings);
   let linkedIntegration =
@@ -177,71 +188,65 @@ let SkillItemRow = (p: {
       ? p.integrationLookup.get(p.item.integration.id)
       : undefined;
 
-  return (
-    <Entity.Wrapper aligned>
-      <Entity.Content>
-        <Entity.Field
-          prefix={
-            p.item.type === 'integration' ? (
-              <IntegrationProviderAvatarStack
-                integration={linkedIntegration}
-                fallbackName={entity.name}
-                providerListings={p.providerListings}
-                size={32}
-              />
-            ) : (
-              <Avatar
-                entity={{
-                  name: entity.name,
-                  photoUrl: entity.imageUrl ?? undefined
-                }}
-                size={32}
-                radius={8}
-                noTooltip
-                imageFit="contain"
-              />
-            )
-          }
-          title={entity.name}
+  let row = [
+    <ItemName>
+      {p.item.type === 'integration' ? (
+        <IntegrationProviderAvatarStack
+          integration={linkedIntegration}
+          fallbackName={entity.name}
+          providerListings={p.providerListings}
+          size={32}
+          radius={999}
         />
-
-        <Entity.Field
-          title="Type"
-          value={
-            <Badge color="gray" size="1">
-              {entity.kind}
-            </Badge>
-          }
+      ) : (
+        <Avatar
+          entity={{
+            name: entity.name,
+            photoUrl: entity.imageUrl ?? undefined
+          }}
+          size={32}
+          radius={999}
+          noTooltip
+          imageFit="contain"
         />
+      )}
+      <Text size="2" weight="strong">
+        {entity.name}
+      </Text>
+    </ItemName>,
+    <Badge color="gray" size="1">
+      {entity.kind}
+    </Badge>
+  ];
 
-        <Entity.Field title="Actions" right>
-          <Actions>
-            <Menu
-              items={[{ id: 'remove', label: 'Remove' }]}
-              onItemClick={item => {
-                if (item !== 'remove') return;
+  if (!p.onDelete) return row;
 
-                confirm({
-                  title: `Remove ${entity.name}?`,
-                  description: `Remove ${entity.name} from this skill?`,
-                  confirmText: 'Remove',
-                  onConfirm: async () => p.onDelete(p.item)
-                });
-              }}
-            >
-              <Button
-                size="1"
-                variant="outline"
-                iconRight={<RiMore2Line />}
-                loading={p.isDeleting}
-                title="Linked item options"
-              />
-            </Menu>
-          </Actions>
-        </Entity.Field>
-      </Entity.Content>
-    </Entity.Wrapper>
-  );
+  return [
+    ...row,
+    <Actions>
+      <Menu
+        items={[{ id: 'remove', label: 'Remove' }]}
+        onItemClick={item => {
+          if (item !== 'remove') return;
+
+          confirm({
+            title: `Remove ${entity.name}?`,
+            description: `Remove ${entity.name} from this skill?`,
+            confirmText: 'Remove',
+            onConfirm: async () => p.onDelete?.(p.item)
+          });
+        }}
+      >
+        <Button
+          size="1"
+          variant="outline"
+          iconRight={<RiMore2Line />}
+          loading={p.isDeleting}
+          title="Linked item options"
+        />
+      </Menu>
+    </Actions>
+  ];
 };
 
 let ProviderPicker = (p: {
@@ -532,6 +537,98 @@ let showSkillItemPickerPanel = (p: {
     </Panel.Wrapper>
   ));
 
+let SkillTemplateItemPickerPanel = (p: {
+  kind: SkillItemPickerKind;
+  instanceId: string;
+  skillTemplateId: string;
+  excludeProviderIds: string[];
+  excludeIntegrationIds: string[];
+  close: () => void;
+  onComplete: () => Promise<void> | void;
+}) => {
+  let createSkillTemplateItem = useCreateSkillTemplateItem();
+  let [selectedId, setSelectedId] = useState<string | null>(null);
+  let isProvider = p.kind === 'provider';
+
+  let handleSelect = async (id: string) => {
+    if (selectedId) return;
+    setSelectedId(id);
+
+    let [created] = await createSkillTemplateItem.mutate(
+      isProvider
+        ? {
+            instanceId: p.instanceId,
+            skillTemplateId: p.skillTemplateId,
+            type: 'provider',
+            providerId: id
+          }
+        : {
+            instanceId: p.instanceId,
+            skillTemplateId: p.skillTemplateId,
+            type: 'integration',
+            integrationId: id
+          }
+    );
+
+    if (created) {
+      await p.onComplete();
+      p.close();
+      return;
+    }
+
+    setSelectedId(null);
+  };
+
+  return (
+    <>
+      <Panel.Header>
+        <div>
+          <Panel.Title>{isProvider ? 'Add Provider' : 'Add Integration'}</Panel.Title>
+          <Panel.Description>
+            {isProvider
+              ? 'Choose a provider to include in this skill template.'
+              : 'Choose an integration to include in this skill template.'}
+          </Panel.Description>
+        </div>
+      </Panel.Header>
+
+      <Panel.Content>
+        {isProvider ? (
+          <ProviderPicker
+            instanceId={p.instanceId}
+            excludeProviderIds={p.excludeProviderIds}
+            selectedId={selectedId}
+            onSelect={handleSelect}
+          />
+        ) : (
+          <IntegrationPicker
+            instanceId={p.instanceId}
+            excludeIntegrationIds={p.excludeIntegrationIds}
+            selectedId={selectedId}
+            onSelect={handleSelect}
+          />
+        )}
+
+        <createSkillTemplateItem.RenderError />
+      </Panel.Content>
+    </>
+  );
+};
+
+let showSkillTemplateItemPickerPanel = (p: {
+  kind: SkillItemPickerKind;
+  instanceId: string;
+  skillTemplateId: string;
+  excludeProviderIds: string[];
+  excludeIntegrationIds: string[];
+  onComplete: () => Promise<void> | void;
+}) =>
+  showModal(({ dialogProps, close }) => (
+    <Panel.Wrapper {...dialogProps} width={1050}>
+      <SkillTemplateItemPickerPanel {...p} close={close} />
+    </Panel.Wrapper>
+  ));
+
 let AddSkillItemMenu = (p: {
   disabled?: boolean;
   onSelect: (kind: SkillItemPickerKind) => void;
@@ -549,8 +646,8 @@ let AddSkillItemMenu = (p: {
       if (item === 'provider' || item === 'integration') p.onSelect(item);
     }}
   >
-    <Button size="2" iconLeft={<RiAddLine />} disabled={p.disabled}>
-      Add
+    <Button size="2" iconLeft={<RiAddLine />} disabled={p.disabled} variant="outline">
+      Add Provider
     </Button>
   </Menu>
 );
@@ -678,21 +775,171 @@ export let SkillLinkProvidersScene = (p: {
               </Text>
             </EmptyState>
           ) : (
-            <Items>
-              {skillItems.data.map(item => (
-                <SkillItemRow
-                  key={item.id}
-                  instanceId={p.instanceId!}
-                  skillId={p.skillId!}
-                  item={item}
-                  providerListings={providerListingLookup}
-                  integrationLookup={integrationLookup}
-                  isDeleting={deleteSkillItem.isLoading}
-                  onDelete={deleteItem}
-                />
-              ))}
+            <>
+              <Table
+                headers={['Name', 'Type', '']}
+                data={skillItems.data.map(item =>
+                  getSkillItemTableRow({
+                    item,
+                    providerListings: providerListingLookup,
+                    integrationLookup,
+                    isDeleting: deleteSkillItem.isLoading,
+                    onDelete: item => deleteItem(item as SkillItem)
+                  })
+                )}
+              />
               <deleteSkillItem.RenderError />
-            </Items>
+            </>
+          )}
+        </Box>
+      );
+    }
+  );
+};
+
+export let SkillTemplateLinkProvidersScene = (p: {
+  instanceId: string | null | undefined;
+  skillTemplateId: string | null | undefined;
+  readOnly?: boolean;
+}) => {
+  let skillTemplateItems = useAllSkillTemplateItems(p.instanceId, p.skillTemplateId, {
+    order: 'asc'
+  });
+  let deleteSkillTemplateItem = useDeleteSkillTemplateItem();
+  let providerIds = useMemo(
+    () =>
+      [
+        ...new Set(
+          (skillTemplateItems.data ?? []).flatMap(item =>
+            item.type === 'provider' && item.provider ? [item.provider.id] : []
+          )
+        )
+      ].sort(),
+    [skillTemplateItems.data]
+  );
+  let linkedProviderIds = useMemo(
+    () =>
+      (skillTemplateItems.data ?? []).flatMap(item =>
+        item.type === 'provider' && item.provider ? [item.provider.id] : []
+      ),
+    [skillTemplateItems.data]
+  );
+  let linkedIntegrationIds = useMemo(
+    () =>
+      (skillTemplateItems.data ?? []).flatMap(item =>
+        item.type === 'integration' && item.integration ? [item.integration.id] : []
+      ),
+    [skillTemplateItems.data]
+  );
+  let linkedIntegrations = useIntegrations(
+    linkedIntegrationIds.length > 0 ? p.instanceId : null,
+    {
+      id: linkedIntegrationIds,
+      limit: Math.max(linkedIntegrationIds.length, 1),
+      status: ['active', 'archived']
+    }
+  );
+  let integrationProviderIds = useMemo(
+    () =>
+      [
+        ...new Set(
+          (linkedIntegrations.data?.items ?? []).flatMap(integration =>
+            (integration.providers ?? []).map(provider => provider.provider.id)
+          )
+        )
+      ].sort(),
+    [linkedIntegrations.data?.items]
+  );
+  let allProviderIds = useMemo(
+    () => [...new Set([...providerIds, ...integrationProviderIds])].sort(),
+    [integrationProviderIds, providerIds]
+  );
+  let providerListings = useAllProviderListings(p.instanceId, allProviderIds);
+
+  let openPicker = (kind: SkillItemPickerKind) => {
+    if (!p.instanceId || !p.skillTemplateId) return;
+
+    showSkillTemplateItemPickerPanel({
+      kind,
+      instanceId: p.instanceId,
+      skillTemplateId: p.skillTemplateId,
+      excludeProviderIds: linkedProviderIds,
+      excludeIntegrationIds: linkedIntegrationIds,
+      onComplete: async () => {
+        await skillTemplateItems.refetch();
+      }
+    });
+  };
+
+  let deleteItem = async (item: LinkedProviderItem) => {
+    if (!p.instanceId || !p.skillTemplateId) return;
+
+    let [deleted] = await deleteSkillTemplateItem.mutate({
+      instanceId: p.instanceId,
+      skillTemplateId: p.skillTemplateId,
+      skillTemplateItemId: item.id
+    });
+    if (deleted) await skillTemplateItems.refetch();
+  };
+
+  return renderWithLoader({ skillTemplateItems, providerListings })(
+    ({ skillTemplateItems, providerListings }) => {
+      let providerListingLookup = new Map<
+        string,
+        { name?: string | null; imageUrl?: string | null }
+      >();
+      let integrationLookup = new Map<string, IntegrationPreview>();
+
+      for (let listing of providerListings.data) {
+        providerListingLookup.set(listing.id, {
+          name: listing.name ?? listing.provider.name,
+          imageUrl: listing.imageUrl
+        });
+        providerListingLookup.set(listing.provider.id, {
+          name: listing.name ?? listing.provider.name,
+          imageUrl: listing.imageUrl
+        });
+      }
+
+      for (let integration of linkedIntegrations.data?.items ?? []) {
+        integrationLookup.set(integration.id, integration);
+      }
+
+      return (
+        <Box
+          title="Template Providers"
+          description="Add providers and integrations that should be included when this template is used."
+          rightActions={
+            p.readOnly ? undefined : (
+              <AddSkillItemMenu
+                disabled={!p.instanceId || !p.skillTemplateId}
+                onSelect={openPicker}
+              />
+            )
+          }
+        >
+          {skillTemplateItems.data.length === 0 ? (
+            <EmptyState>
+              <Text color="gray600" size="2">
+                No providers or integrations are linked to this template yet.
+              </Text>
+            </EmptyState>
+          ) : (
+            <>
+              <Table
+                headers={p.readOnly ? ['Name', 'Type'] : ['Name', 'Type', '']}
+                data={skillTemplateItems.data.map(item =>
+                  getSkillItemTableRow({
+                    item,
+                    providerListings: providerListingLookup,
+                    integrationLookup,
+                    isDeleting: deleteSkillTemplateItem.isLoading,
+                    onDelete: p.readOnly ? undefined : deleteItem
+                  })
+                )}
+              />
+              {!p.readOnly && <deleteSkillTemplateItem.RenderError />}
+            </>
           )}
         </Box>
       );

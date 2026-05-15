@@ -1,14 +1,14 @@
-import { renderWithLoader } from '@metorial/data-hooks';
+import { atom, renderWithLoader, useAtom } from '@metorial/data-hooks';
 import {
   StoreItem,
   useAllStoreItems,
   useCreateDocument,
   useModifyStoreItems,
-  useSkill,
+  useStorePermissions,
   useUploadFile
 } from '@metorial/state';
 import { Box } from '@metorial/ui-product';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import styled from 'styled-components';
 import {
   SkillFileTree,
@@ -182,16 +182,50 @@ let shouldCreateDocumentForFileName = (name: string) => {
   return extension == 'md' || extension == 'txt';
 };
 
-export let SkillStoreFileViewerScene = (p: {
+let refetchAtom = atom(0);
+export let forceFileTreeRefetch = () => refetchAtom.set(value => value + 1);
+let useRefetchOnAtomChange = (cb: () => void) => {
+  let cbRef = useRef(cb);
+  cbRef.current = cb;
+
+  let atomValue = useAtom(refetchAtom);
+  let currentRef = useRef(atomValue);
+
+  useEffect(() => {
+    if (currentRef.current !== atomValue) {
+      currentRef.current = atomValue;
+      cbRef.current();
+    }
+  }, [atomValue]);
+};
+
+let currentStoreHash = atom<string>('0');
+export let useCurrentStoreHash = () => useAtom(currentStoreHash);
+
+export let StoreFileViewerScene = (p: {
   instanceId: string | null | undefined;
-  skillId: string | null | undefined;
+  storeId: string | null | undefined;
   getDocumentPath: (documentId: string) => string;
+  title?: string;
+  description?: string;
+  readOnly?: boolean;
 }) => {
-  let skill = useSkill(p.instanceId, p.skillId);
-  let storeItems = useAllStoreItems(p.instanceId, skill.data?.storeId, {
+  let storeItems = useAllStoreItems(p.instanceId, p.storeId, {
     order: 'asc',
     type: ['directory', 'document', 'file']
   });
+  useRefetchOnAtomChange(() => storeItems.refetch());
+
+  useEffect(() => {
+    currentStoreHash.set(
+      `${p.storeId}:${storeItems.data
+        ?.map(i => i.id + i.updatedAt)
+        .sort()
+        .join('|')}`
+    );
+  }, [storeItems.data]);
+
+  let storePermissions = useStorePermissions(p.instanceId, p.storeId);
   let createDocument = useCreateDocument();
   let uploadFile = useUploadFile();
   let modifyStoreItems = useModifyStoreItems();
@@ -220,7 +254,7 @@ export let SkillStoreFileViewerScene = (p: {
     kind: SkillFileTreeCreateKind,
     name: string
   ) => {
-    if (!p.instanceId || !skill.data?.storeId) return;
+    if (!p.instanceId || !p.storeId) return;
 
     let path = joinStorePath(parentPath, name);
     if (kind == 'directory') {
@@ -229,7 +263,7 @@ export let SkillStoreFileViewerScene = (p: {
       try {
         await modifyStoreItems.mutate({
           instanceId: p.instanceId,
-          storeId: skill.data.storeId,
+          storeId: p.storeId,
           operations: [
             {
               type: 'add',
@@ -264,7 +298,7 @@ export let SkillStoreFileViewerScene = (p: {
 
         await modifyStoreItems.mutate({
           instanceId: p.instanceId,
-          storeId: skill.data.storeId,
+          storeId: p.storeId,
           operations: [
             {
               type: 'add',
@@ -284,7 +318,7 @@ export let SkillStoreFileViewerScene = (p: {
           title: name,
           purpose: 'generic',
           store: {
-            id: skill.data.storeId,
+            id: p.storeId,
             path
           }
         });
@@ -297,7 +331,7 @@ export let SkillStoreFileViewerScene = (p: {
   };
 
   let createStoreFile = async (parentPath: string, file: File) => {
-    if (!p.instanceId || !skill.data?.storeId) return;
+    if (!p.instanceId || !p.storeId) return;
 
     let path = joinStorePath(parentPath, file.name);
     let shouldCreateDocument = shouldCreateDocumentForFileName(file.name);
@@ -318,7 +352,7 @@ export let SkillStoreFileViewerScene = (p: {
 
         await modifyStoreItems.mutate({
           instanceId: p.instanceId,
-          storeId: skill.data.storeId,
+          storeId: p.storeId,
           operations: [
             {
               type: 'add',
@@ -334,7 +368,7 @@ export let SkillStoreFileViewerScene = (p: {
           title: file.name,
           purpose: 'generic',
           store: {
-            id: skill.data.storeId,
+            id: p.storeId,
             path
           }
         });
@@ -353,11 +387,11 @@ export let SkillStoreFileViewerScene = (p: {
   };
 
   let deleteStoreItem = async (itemId: string) => {
-    if (!p.instanceId || !skill.data?.storeId) return;
+    if (!p.instanceId || !p.storeId) return;
 
     await modifyStoreItems.mutate({
       instanceId: p.instanceId,
-      storeId: skill.data.storeId,
+      storeId: p.storeId,
       operations: [
         {
           type: 'remove',
@@ -370,11 +404,11 @@ export let SkillStoreFileViewerScene = (p: {
   };
 
   let renameStoreItem = async (itemId: string, parentPath: string, name: string) => {
-    if (!p.instanceId || !skill.data?.storeId) return;
+    if (!p.instanceId || !p.storeId) return;
 
     await modifyStoreItems.mutate({
       instanceId: p.instanceId,
-      storeId: skill.data.storeId,
+      storeId: p.storeId,
       operations: [
         {
           type: 'modify',
@@ -410,10 +444,13 @@ export let SkillStoreFileViewerScene = (p: {
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
   }, [optimisticItems.length]);
 
-  return renderWithLoader({ skill, storeItems })(() => (
+  return renderWithLoader({ storeItems, storePermissions })(() => (
     <Box
-      title="Skill Files"
-      description="Manage the documents and files of this skill. Describe workflows, behaviors, and tasks for agentic workflows."
+      title={p.title ?? 'Files'}
+      description={
+        p.description ??
+        'Manage the documents and files in this store. Describe workflows, behaviors, and tasks for agentic workflows.'
+      }
     >
       <FileTreeWrap>
         <SkillFileTree
@@ -422,6 +459,9 @@ export let SkillStoreFileViewerScene = (p: {
           isCreating={isCreating}
           nodes={treeNodes}
           instanceId={p.instanceId}
+          canWrite={
+            !p.readOnly && !!storePermissions.data?.permissions.includes('content_write')
+          }
           onCreate={createStoreItem}
           onDelete={deleteStoreItem}
           onFileSelect={createStoreFile}
@@ -445,3 +485,5 @@ export let SkillStoreFileViewerScene = (p: {
     </Box>
   ));
 };
+
+export let SkillStoreFileViewerScene = StoreFileViewerScene;

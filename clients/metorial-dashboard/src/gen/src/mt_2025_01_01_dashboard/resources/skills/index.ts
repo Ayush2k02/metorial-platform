@@ -1,3 +1,5 @@
+export * from './agents';
+export * from './configurations';
 export * from './create';
 export * from './delete';
 export * from './duplicate';
@@ -5,4 +7,7 @@ export * from './fork';
 export * from './get';
 export * from './items';
 export * from './list';
+export * from './participants';
+export * from './publish-consumer-skill';
 export * from './update';
+export * from './versions';

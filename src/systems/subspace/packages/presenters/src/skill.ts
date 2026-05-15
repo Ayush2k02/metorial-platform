@@ -5,11 +5,15 @@ import type {
   Skill,
   SkillEntity,
   SkillFork,
+  SkillGroup,
+  SkillGroupItem,
   SkillIntegration,
   SkillItem,
   SkillProvider,
-  SkillProviderLink
+  SkillProviderLink,
+  TenantActor
 } from '@metorial-subspace/db';
+import { actorPresenter } from './actor';
 import { integrationPreviewPresenter } from './integration';
 import { providerPreviewPresenter } from './provider';
 
@@ -23,6 +27,7 @@ export let skillPreviewPresenter = (skill: Skill) => {
     slug: skill.slug,
     name: skill.name,
     description: skill.description,
+    image: skill.image,
     metadata: skill.metadata,
     privateMetadata: skill.privateMetadata,
 
@@ -42,10 +47,13 @@ export let skillPresenter = (
     skillEntity: SkillEntity & {
       ownerSkill: Skill | null;
     };
+    ownerTenantActor: TenantActor | null;
     duplicatedFromSkill: Skill | null;
     fork:
       | (SkillFork & {
-          parentSkill: Skill;
+          parentSkill: Skill & {
+            ownerTenantActor: TenantActor | null;
+          };
         })
       | null;
     skillIntegrations: (SkillIntegration & {
@@ -63,13 +71,27 @@ export let skillPresenter = (
   hierarchy: {
     type: skill.fork ? 'fork' : skill.duplicatedFromSkill ? 'duplicated' : 'root',
     parentSkillId: skill.fork?.parentSkill.id ?? skill.duplicatedFromSkill?.id ?? null,
-    forkId: skill.fork?.id ?? null,
+
+    fork: skill.fork
+      ? {
+          id: skill.fork.id,
+          parentSkillId: skill.fork.parentSkill.id,
+          creator: skill.ownerTenantActor ? actorPresenter(skill.ownerTenantActor) : null,
+          originalCreator: skill.fork.parentSkill.ownerTenantActor
+            ? actorPresenter(skill.fork.parentSkill.ownerTenantActor)
+            : null,
+          createdAt: skill.fork.createdAt
+        }
+      : null,
+
+    creator: skill.ownerTenantActor ? actorPresenter(skill.ownerTenantActor) : null,
 
     entity: {
       id: skill.skillEntity.id,
       name: skill.skillEntity.name,
       slug: skill.skillEntity.slug,
       description: skill.skillEntity.description,
+      image: skill.skillEntity.image,
       parentSkillId: skill.skillEntity.ownerSkill?.id!,
       createdAt: skill.skillEntity.createdAt,
       updatedAt: skill.skillEntity.updatedAt
@@ -108,4 +130,43 @@ export let skillItemPresenter = (
   provider: skillItem.provider ? providerPreviewPresenter(skillItem.provider.provider) : null,
 
   createdAt: skillItem.createdAt
+});
+
+export let skillGroupPresenter = (
+  skillGroup: SkillGroup & {
+    skillGroupItems: (SkillGroupItem & {
+      skill: Skill;
+    })[];
+  }
+) => ({
+  object: 'skillGroup',
+
+  id: skillGroup.id,
+  status: skillGroup.status,
+
+  name: skillGroup.name,
+  description: skillGroup.description,
+  metadata: skillGroup.metadata,
+
+  skills: skillGroup.skillGroupItems.map(item => skillPreviewPresenter(item.skill)),
+
+  createdAt: skillGroup.createdAt,
+  updatedAt: skillGroup.updatedAt
+});
+
+export let skillGroupItemPresenter = (
+  skillGroupItem: SkillGroupItem & {
+    skillGroup: SkillGroup;
+    skill: Skill;
+  }
+) => ({
+  object: 'skillGroupItem',
+
+  id: skillGroupItem.id,
+  status: skillGroupItem.status,
+
+  skillGroupId: skillGroupItem.skillGroup.id,
+  skill: skillPreviewPresenter(skillGroupItem.skill),
+
+  createdAt: skillGroupItem.createdAt
 });

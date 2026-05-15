@@ -37,6 +37,7 @@ export let skillController = app.controller({
           allowDeleted: v.optional(v.boolean()),
 
           ids: v.optional(v.array(v.string())),
+          skillGroupIds: v.optional(v.array(v.string())),
           integrationIds: v.optional(v.array(v.string())),
           providerIds: v.optional(v.array(v.string())),
 
@@ -54,6 +55,7 @@ export let skillController = app.controller({
         status: ctx.input.status,
         allowDeleted: ctx.input.allowDeleted,
         ids: ctx.input.ids,
+        skillGroupIds: ctx.input.skillGroupIds,
         integrationIds: ctx.input.integrationIds,
         providerIds: ctx.input.providerIds,
         createdAt: ctx.input.createdAt,
@@ -76,12 +78,36 @@ export let skillController = app.controller({
     )
     .do(async ctx => skillPresenter(ctx.skill)),
 
+  getMany: tenantApp
+    .handler()
+    .input(
+      v.object({
+        tenantId: v.string(),
+        environmentId: v.string(),
+        skillIds: v.array(v.string()),
+        allowDeleted: v.optional(v.boolean())
+      })
+    )
+    .do(async ctx => {
+      let skills = await skillService.getManySkills({
+        tenant: ctx.tenant,
+        environment: ctx.environment,
+        solution: ctx.solution,
+        skillIds: ctx.input.skillIds,
+        allowDeleted: ctx.input.allowDeleted
+      });
+
+      return skills.map(skillPresenter);
+    }),
+
   create: tenantApp
     .handler()
     .input(
       v.object({
         tenantId: v.string(),
         environmentId: v.string(),
+        actorId: v.optional(v.string()),
+
         name: v.string(),
         description: v.optional(v.string()),
         clientName: v.optional(v.string()),
@@ -90,10 +116,19 @@ export let skillController = app.controller({
         compatibility: v.optional(v.string()),
         clientMetadata: v.optional(v.record(v.any())),
         metadata: v.optional(v.record(v.any())),
-        privateMetadata: v.optional(v.record(v.any()))
+        privateMetadata: v.optional(v.record(v.any())),
+        imageFileId: v.optional(v.nullable(v.string())),
+        templateId: v.optional(v.string())
       })
     )
     .do(async ctx => {
+      let actor = ctx.input.actorId
+        ? await actorService.getActorById({
+            tenant: ctx.tenant,
+            id: ctx.input.actorId
+          })
+        : undefined;
+
       let skill = await skillService.createSkill({
         tenant: ctx.tenant,
         environment: ctx.environment,
@@ -107,7 +142,13 @@ export let skillController = app.controller({
           compatibility: ctx.input.compatibility,
           clientMetadata: ctx.input.clientMetadata,
           metadata: ctx.input.metadata,
-          privateMetadata: ctx.input.privateMetadata
+          privateMetadata: ctx.input.privateMetadata,
+          imageFileId: ctx.input.imageFileId,
+          templateId: ctx.input.templateId
+        },
+        _operation: {
+          type: 'create',
+          tenantActor: actor
         }
       });
 
@@ -131,7 +172,8 @@ export let skillController = app.controller({
         compatibility: v.optional(v.nullable(v.string())),
         clientMetadata: v.optional(v.nullable(v.record(v.any()))),
         metadata: v.optional(v.nullable(v.record(v.any()))),
-        privateMetadata: v.optional(v.nullable(v.record(v.any())))
+        privateMetadata: v.optional(v.nullable(v.record(v.any()))),
+        imageFileId: v.optional(v.nullable(v.string()))
       })
     )
     .do(async ctx => {
@@ -149,7 +191,8 @@ export let skillController = app.controller({
           compatibility: ctx.input.compatibility,
           clientMetadata: ctx.input.clientMetadata,
           metadata: ctx.input.metadata,
-          privateMetadata: ctx.input.privateMetadata
+          privateMetadata: ctx.input.privateMetadata,
+          imageFileId: ctx.input.imageFileId
         }
       });
 
@@ -183,9 +226,11 @@ export let skillController = app.controller({
       v.object({
         tenantId: v.string(),
         environmentId: v.string(),
-        skillId: v.string(),
         actorId: v.string(),
+
+        skillId: v.string(),
         allowDeleted: v.optional(v.boolean()),
+
         name: v.string(),
         description: v.optional(v.string()),
         clientName: v.optional(v.string()),
@@ -194,7 +239,8 @@ export let skillController = app.controller({
         compatibility: v.optional(v.string()),
         clientMetadata: v.optional(v.record(v.any())),
         metadata: v.optional(v.record(v.any())),
-        privateMetadata: v.optional(v.record(v.any()))
+        privateMetadata: v.optional(v.record(v.any())),
+        imageFileId: v.optional(v.nullable(v.string()))
       })
     )
     .do(async ctx => {
@@ -218,7 +264,8 @@ export let skillController = app.controller({
           compatibility: ctx.input.compatibility,
           clientMetadata: ctx.input.clientMetadata,
           metadata: ctx.input.metadata,
-          privateMetadata: ctx.input.privateMetadata
+          privateMetadata: ctx.input.privateMetadata,
+          imageFileId: ctx.input.imageFileId
         }
       });
 
@@ -231,8 +278,11 @@ export let skillController = app.controller({
       v.object({
         tenantId: v.string(),
         environmentId: v.string(),
+        actorId: v.optional(v.string()),
+
         skillId: v.string(),
         allowDeleted: v.optional(v.boolean()),
+
         name: v.string(),
         description: v.optional(v.string()),
         clientName: v.optional(v.string()),
@@ -241,15 +291,24 @@ export let skillController = app.controller({
         compatibility: v.optional(v.string()),
         clientMetadata: v.optional(v.record(v.any())),
         metadata: v.optional(v.record(v.any())),
-        privateMetadata: v.optional(v.record(v.any()))
+        privateMetadata: v.optional(v.record(v.any())),
+        imageFileId: v.optional(v.nullable(v.string()))
       })
     )
     .do(async ctx => {
+      let actor = ctx.input.actorId
+        ? await actorService.getActorById({
+            tenant: ctx.tenant,
+            id: ctx.input.actorId
+          })
+        : undefined;
+
       let skill = await skillService.duplicateSkill({
         tenant: ctx.tenant,
         environment: ctx.environment,
         solution: ctx.solution,
         skill: ctx.skill,
+        actor,
         input: {
           name: ctx.input.name,
           description: ctx.input.description,
@@ -259,10 +318,39 @@ export let skillController = app.controller({
           compatibility: ctx.input.compatibility,
           clientMetadata: ctx.input.clientMetadata,
           metadata: ctx.input.metadata,
-          privateMetadata: ctx.input.privateMetadata
+          privateMetadata: ctx.input.privateMetadata,
+          imageFileId: ctx.input.imageFileId
         }
       });
 
       return skillPresenter(skill);
+    }),
+
+  upsertActor: skillApp
+    .handler()
+    .input(
+      v.object({
+        tenantId: v.string(),
+        environmentId: v.string(),
+        actorId: v.string(),
+        skillId: v.string(),
+        allowDeleted: v.optional(v.boolean()),
+        permissions: v.array(v.enumOf(['content_read', 'content_write']))
+      })
+    )
+    .do(async ctx => {
+      let tenantActor = await actorService.getActorById({
+        tenant: ctx.tenant,
+        id: ctx.input.actorId
+      });
+
+      return await skillService.upsertSkillActor({
+        tenant: ctx.tenant,
+        environment: ctx.environment,
+        solution: ctx.solution,
+        skill: ctx.skill,
+        tenantActor,
+        permissions: ctx.input.permissions
+      });
     })
 });

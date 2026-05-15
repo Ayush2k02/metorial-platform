@@ -1,10 +1,9 @@
 import { Paginator } from '@lowerdeck/pagination';
 import { v } from '@lowerdeck/validation';
-import { normalizeArrayParam } from '../../../../../backend/apis/core/src/lib/normalizeArrayParam';
-import { filePresenter } from '../presenters';
-import { fileLinkPresenter } from '../presenters';
-import { fileLinkService } from '../services';
+import { fileLinkPresenter, filePresenter } from '../presenters';
+import { fileLinkService } from '@metorial-cargo/module-file';
 import { app } from './_app';
+import { dateFilterSchema } from './_dateFilter';
 import { fileApp } from './file';
 import { tenantApp } from './tenant';
 
@@ -78,19 +77,25 @@ export let fileLinkController = app.controller({
         v.object({
           tenantId: v.string(),
           environmentId: v.string(),
-          fileId: v.optional(v.union([v.string(), v.array(v.string())])),
-          actorId: v.optional(v.string())
+          fileLinkIds: v.optional(v.array(v.string())),
+          fileIds: v.optional(v.array(v.string())),
+          actorId: v.optional(v.string()),
+          actorIds: v.optional(v.array(v.string())),
+          createdAt: dateFilterSchema,
+          expiresAt: dateFilterSchema
         })
       )
     )
     .do(async ctx => {
-      let fileId = normalizeArrayParam(ctx.input.fileId);
-
       let paginator = await fileLinkService.listFileLinks({
         tenant: ctx.tenant,
         environment: ctx.environment,
-        fileId,
-        actorId: ctx.input.actorId
+        ids: ctx.input.fileLinkIds,
+        fileId: ctx.input.fileIds,
+        actorId: ctx.input.actorId,
+        actorIds: ctx.input.actorIds,
+        createdAt: ctx.input.createdAt,
+        expiresAt: ctx.input.expiresAt
       });
 
       let list = await paginator.run(ctx.input);

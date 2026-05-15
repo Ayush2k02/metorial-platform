@@ -6,8 +6,10 @@ import { slugify } from '@lowerdeck/slugify';
 import {
   addAfterTransactionHook,
   db,
+  type EntityImage,
   type Environment,
   getId,
+  type Prisma,
   type Skill,
   type SkillStatus,
   type SkillTemplate,
@@ -45,7 +47,11 @@ export let skillInclude = {
   duplicatedFromSkill: true,
   fork: {
     include: {
-      parentSkill: true
+      parentSkill: {
+        include: {
+          ownerTenantActor: true
+        }
+      }
     }
   },
   skillIntegrations: {
@@ -58,7 +64,8 @@ export let skillInclude = {
         include: { listing: true }
       }
     }
-  }
+  },
+  ownerTenantActor: true
 };
 
 let getSlug = (input: { name: string }) =>
@@ -67,6 +74,8 @@ let getSlug = (input: { name: string }) =>
 type SkillWriteInput = {
   name?: string;
   description?: string | null;
+  image?: EntityImage | null;
+  imageFileId?: string | null;
   clientName?: string;
   clientDescription?: string;
   license?: string | null;
@@ -138,6 +147,7 @@ class skillServiceImpl {
       slug: getSlug({ name: d.input.name }),
       name: d.input.name.trim(),
       description: d.input.description?.trim() || null,
+      image: d.input.image,
       clientName: clientFields.clientName,
       clientDescription: clientFields.clientDescription,
       license: clientFields.license,
@@ -193,6 +203,7 @@ class skillServiceImpl {
         d.input.description === undefined
           ? d.current.description
           : d.input.description?.trim() || null,
+      image: d.input.image === undefined ? d.current.image : d.input.image,
       clientName: clientFields.clientName,
       clientDescription: clientFields.clientDescription,
       license: clientFields.license,
@@ -214,6 +225,7 @@ class skillServiceImpl {
     status?: SkillStatus[];
     allowDeleted?: boolean;
     ids?: string[];
+    skillGroupIds?: string[];
     parentSkillIds?: string[];
     integrationIds?: string[];
     providerIds?: string[];
@@ -244,6 +256,19 @@ class skillServiceImpl {
               ...normalizeStatusForList(d).noParent,
               AND: [
                 d.ids ? { id: { in: d.ids } } : undefined!,
+                d.skillGroupIds
+                  ? {
+                      skillGroupItems: {
+                        some: {
+                          status: 'active' as const,
+                          skillGroup: {
+                            id: { in: d.skillGroupIds },
+                            status: 'active' as const
+                          }
+                        }
+                      }
+                    }
+                  : undefined!,
                 d.parentSkillIds
                   ? { parentSkill: { id: { in: d.parentSkillIds } } }
                   : undefined!,
@@ -297,6 +322,36 @@ class skillServiceImpl {
     return skill;
   }
 
+  async getManySkills(d: {
+    tenant: Tenant;
+    solution: Solution;
+    environment: Environment;
+    skillIds: string[];
+    allowDeleted?: boolean;
+  }) {
+    if (!d.skillIds.length) {
+      return [];
+    }
+
+    let skills = await db.skill.findMany({
+      where: {
+        id: {
+          in: d.skillIds
+        },
+        tenantOid: d.tenant.oid,
+        solutionOid: d.solution.oid,
+        environmentOid: d.environment.oid,
+        ...normalizeStatusForGet(d).noParent
+      },
+      include: skillInclude
+    });
+    let byId = new Map(skills.map(skill => [skill.id, skill]));
+
+    return d.skillIds
+      .map(skillId => byId.get(skillId))
+      .filter((skill): skill is NonNullable<typeof skill> => !!skill);
+  }
+
   async createSkill(d: {
     tenant: Tenant;
     solution: Solution;
@@ -312,8 +367,10 @@ class skillServiceImpl {
       metadata?: Record<string, any> | null;
       privateMetadata?: Record<string, any> | null;
       templateId?: string | null;
+      image?: EntityImage | null;
+      imageFileId?: string | null;
     };
-    _operation?:
+    _operation:
       | {
           type: 'fork';
           parentSkillId: string;
@@ -321,10 +378,19 @@ class skillServiceImpl {
         }
       | {
           type: 'duplicate';
+          tenantActor?: TenantActor;
           parentSkillId: string;
+        }
+      | {
+          type: 'create';
+          tenantActor?: TenantActor;
+          parentSkillId?: never;
         };
   }) {
-    if (d._operation && d.input.templateId) {
+    if (
+      d.input.templateId &&
+      (d._operation.type === 'fork' || d._operation.type === 'duplicate')
+    ) {
       throw new ServiceError(
         badRequestError({
           message: 'Cannot specify a template when forking or duplicating a skill.',
@@ -362,7 +428,7 @@ class skillServiceImpl {
       parentSkill:
         parentSkill && d._operation
           ? {
-              type: d._operation.type,
+              type: d._operation.type === 'fork' ? 'fork' : 'duplicate',
               skill: parentSkill
             }
           : null,
@@ -375,31 +441,33 @@ class skillServiceImpl {
         compatibility: d.input.compatibility,
         clientMetadata: d.input.clientMetadata,
         metadata: d.input.metadata,
-        privateMetadata: d.input.privateMetadata
+        privateMetadata: d.input.privateMetadata,
+        image: d.input.image
       }
     });
 
     let cargoScope = await ensureCargoScope(d);
-    let cargoActor =
-      d._operation?.type === 'fork'
-        ? await ensureCargoActor(cargoScope, d._operation.tenantActor)
-        : undefined;
+    let cargoActor = d._operation.tenantActor
+      ? await ensureCargoActor(cargoScope, d._operation.tenantActor)
+      : undefined;
+
     let cargoSkill = await cargo.skill.create({
       ...cargoScope,
       skillId: skillData.id,
       name: skillData.name,
+      imageFileId: d.input.imageFileId,
       actorId: cargoActor?.id,
       parentSkill: parentSkill
         ? {
             skillId: parentSkill.id,
-            type: d._operation?.type ?? 'duplicate'
+            type: d._operation?.type === 'fork' ? 'fork' : 'duplicate'
           }
         : undefined,
       parentSkillTemplateId: template?.id
     });
 
     return await withTransaction(async db => {
-      // Forks share the parent skill entity; root skills and duplicates get a new one.
+      // Forks share the parent skill entity. Root skills and duplicates get a new one.
       let skillEntity =
         d._operation?.type === 'fork' && parentSkill?.skillEntity
           ? parentSkill?.skillEntity
@@ -415,6 +483,7 @@ class skillServiceImpl {
             environmentOid: d.environment.oid,
             name: skillData.name,
             description: skillData.description,
+            image: (d.input.image ?? (cargoSkill.image as EntityImage | null) ?? undefined) as any,
             slug: skillData.slug
           }
         });
@@ -423,6 +492,8 @@ class skillServiceImpl {
       let skill = await db.skill.create({
         data: {
           ...skillData,
+          image: (d.input.image ?? (cargoSkill.image as EntityImage | null) ?? undefined) as any,
+          ownerTenantActorOid: d._operation.tenantActor?.oid,
           storeId: cargoSkill.storeId,
           skillEntityOid: skillEntity.oid
         },
@@ -475,6 +546,7 @@ class skillServiceImpl {
       clientMetadata?: Record<string, any> | null;
       metadata?: Record<string, any> | null;
       privateMetadata?: Record<string, any> | null;
+      imageFileId?: string | null;
     };
   }) {
     checkTenant(d, d.skill);
@@ -493,7 +565,8 @@ class skillServiceImpl {
         compatibility: d.input.compatibility,
         clientMetadata: d.input.clientMetadata,
         metadata: d.input.metadata,
-        privateMetadata: d.input.privateMetadata
+        privateMetadata: d.input.privateMetadata,
+        imageFileId: d.input.imageFileId
       },
       _operation: {
         type: 'fork',
@@ -508,6 +581,7 @@ class skillServiceImpl {
     solution: Solution;
     environment: Environment;
     skill: Skill;
+    actor?: TenantActor;
     input: {
       name: string;
       description?: string | null;
@@ -518,6 +592,7 @@ class skillServiceImpl {
       clientMetadata?: Record<string, any> | null;
       metadata?: Record<string, any> | null;
       privateMetadata?: Record<string, any> | null;
+      imageFileId?: string | null;
     };
   }) {
     checkTenant(d, d.skill);
@@ -536,11 +611,13 @@ class skillServiceImpl {
         compatibility: d.input.compatibility,
         clientMetadata: d.input.clientMetadata,
         metadata: d.input.metadata,
-        privateMetadata: d.input.privateMetadata
+        privateMetadata: d.input.privateMetadata,
+        imageFileId: d.input.imageFileId
       },
       _operation: {
         type: 'duplicate',
-        parentSkillId: d.skill.id
+        parentSkillId: d.skill.id,
+        tenantActor: d.actor
       }
     });
   }
@@ -558,6 +635,21 @@ class skillServiceImpl {
     let current = await db.skill.findUniqueOrThrow({
       where: { oid: d.skill.oid }
     });
+    let input = d.input;
+
+    if (d.input.imageFileId !== undefined) {
+      let cargoScope = await ensureCargoScope(d);
+      let cargoSkill = await cargo.skill.update({
+        ...cargoScope,
+        skillId: d.skill.id,
+        imageFileId: d.input.imageFileId
+      });
+
+      input = {
+        ...input,
+        image: cargoSkill.image as EntityImage | null
+      };
+    }
 
     return await withTransaction(async db => {
       let skill = await db.skill.update({
@@ -569,8 +661,8 @@ class skillServiceImpl {
         },
         data: this.skillUpdateData({
           current,
-          input: d.input
-        }),
+          input
+        }) as Prisma.SkillUpdateInput,
         include: skillInclude
       });
 
@@ -580,6 +672,7 @@ class skillServiceImpl {
           data: {
             name: skill.name,
             description: skill.description,
+            image: (skill.image ?? undefined) as any,
             slug: skill.slug
           }
         });
@@ -633,6 +726,28 @@ class skillServiceImpl {
       await addAfterTransactionHook(async () => skillArchivedQueue.add({ skillId: skill.id }));
 
       return skill;
+    });
+  }
+
+  async upsertSkillActor(d: {
+    tenant: Tenant;
+    solution: Solution;
+    environment: Environment;
+    skill: Skill;
+    tenantActor: TenantActor;
+    permissions: Array<'content_read' | 'content_write'>;
+  }) {
+    checkTenant(d, d.skill);
+    checkDeletedRelation(d.skill);
+
+    let cargoScope = await ensureCargoScope(d);
+    let cargoActor = await ensureCargoActor(cargoScope, d.tenantActor);
+
+    return await cargo.skill.upsertActor({
+      ...cargoScope,
+      skillId: d.skill.id,
+      actorId: cargoActor.id,
+      permissions: d.permissions
     });
   }
 

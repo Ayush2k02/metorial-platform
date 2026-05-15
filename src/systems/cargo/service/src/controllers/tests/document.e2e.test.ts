@@ -1,11 +1,19 @@
+import {
+  cleanupDocumentVersion,
+  flushDocumentDraft,
+  flushExpiredDraftVersion,
+  listStaleDocumentVersions
+} from '@metorial-cargo/module-doc';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { db } from '../../db';
-import { documentCleanupService, documentDraftService, documentService } from '../../services';
+import { internalDocumentDraftService, internalDocumentSyncService } from '../../internal';
 import { cargoClient } from '../../test/client';
 import { cleanDatabase } from '../../test/setup';
 
-let subtractHours = (date: Date, hours: number) => new Date(date.getTime() - hours * 60 * 60 * 1000);
-let subtractDays = (date: Date, days: number) => new Date(date.getTime() - days * 24 * 60 * 60 * 1000);
+let subtractHours = (date: Date, hours: number) =>
+  new Date(date.getTime() - hours * 60 * 60 * 1000);
+let subtractDays = (date: Date, days: number) =>
+  new Date(date.getTime() - days * 24 * 60 * 60 * 1000);
 
 let createScope = async () => {
   let tenant = await cargoClient.tenant.upsert({
@@ -46,28 +54,36 @@ let createStore = async (tenantId: string, environmentId: string, name = 'Docs S
     name
   });
 
-let flushDocument = async (documentId: string) =>
-  await documentService.flushDocumentDraft({
+let flushDocument = async (documentId: string) => {
+  let document = await flushDocumentDraft({
     documentId,
     force: true
   });
+  if (!document) return document;
+
+  return {
+    ...document,
+    content: document.content.content
+  };
+};
 
 let syncChildVersions = async (parentDocumentVersionId: string, limit = 100) => {
   let cursor: string | undefined;
   let downstreamVersionIds: string[] = [];
 
   while (true) {
-    let result = await documentService.listSyncableChildDocumentIdsForVersionSync({
+    let result = await internalDocumentSyncService.listSyncableChildDocumentIdsForVersionSync({
       parentDocumentVersionId,
       cursor,
       limit
     });
 
     for (let childDocumentId of result.childDocumentIds) {
-      let syncResult = await documentService.syncChildDocumentVersionFromParentVersion({
-        parentDocumentVersionId,
-        childDocumentId
-      });
+      let syncResult =
+        await internalDocumentSyncService.syncChildDocumentVersionFromParentVersion({
+          parentDocumentVersionId,
+          childDocumentId
+        });
 
       if (syncResult?.createdVersionId) {
         downstreamVersionIds.push(syncResult.createdVersionId);
@@ -273,6 +289,91 @@ describe('cargo document.e2e', () => {
     expect(participantsAfterEdit.items[0]!.lastViewedAt!.getTime()).toBeGreaterThanOrEqual(
       viewedAt!.getTime()
     );
+  });
+
+  it('never returns or grants write permissions for read-only documents', async () => {
+    let { tenant, environment } = await createScope();
+    let owner = await createActor(tenant.id, {
+      identifier: 'readonly-document-owner',
+      name: 'Readonly Document Owner'
+    });
+    let writer = await createActor(tenant.id, {
+      identifier: 'readonly-document-writer',
+      name: 'Readonly Document Writer'
+    });
+    let store = await createStore(tenant.id, environment.id, 'Read Only Document Store');
+    let created = await cargoClient.document.create({
+      tenantId: tenant.id,
+      environmentId: environment.id,
+      title: 'Read Only',
+      content: 'locked',
+      actorId: owner.id,
+      defaultPermissions: ['content_write'],
+      overridePermissions: true,
+      store: {
+        id: store.id,
+        path: '/readonly.md'
+      }
+    });
+
+    await db.document.update({
+      where: {
+        id: created.id
+      },
+      data: {
+        isReadOnly: true
+      }
+    });
+
+    let anonymousPermissions = await cargoClient.document.getPermissions({
+      tenantId: tenant.id,
+      environmentId: environment.id,
+      documentId: created.id
+    });
+    let ownerPermissions = await cargoClient.document.getPermissions({
+      tenantId: tenant.id,
+      environmentId: environment.id,
+      documentId: created.id,
+      actorId: owner.id
+    });
+    let overriddenWriterPermissions = await cargoClient.document.getPermissions({
+      tenantId: tenant.id,
+      environmentId: environment.id,
+      documentId: created.id,
+      actorId: writer.id,
+      defaultPermissions: ['content_read', 'content_write'],
+      overridePermissions: true
+    });
+
+    expect(anonymousPermissions).toMatchObject({
+      hasFullAccess: false,
+      permissions: ['content_read'],
+      readableStoreIds: [store.id],
+      writableStoreIds: []
+    });
+    expect(ownerPermissions).toMatchObject({
+      isOwner: true,
+      hasFullAccess: false,
+      permissions: ['content_read'],
+      writableStoreIds: []
+    });
+    expect(overriddenWriterPermissions).toMatchObject({
+      hasFullAccess: false,
+      permissions: ['content_read'],
+      writableStoreIds: []
+    });
+
+    await expect(
+      cargoClient.document.update({
+        tenantId: tenant.id,
+        environmentId: environment.id,
+        documentId: created.id,
+        actorId: writer.id,
+        content: 'blocked',
+        defaultPermissions: ['content_write'],
+        overridePermissions: true
+      })
+    ).rejects.toThrow('read-only');
   });
 
   it('stores creator ownership, allows owner access, and persists clone ownership', async () => {
@@ -505,6 +606,204 @@ describe('cargo document.e2e', () => {
     });
   });
 
+  it('flushes a settled draft version in the background and is idempotent', async () => {
+    let { tenant, environment } = await createScope();
+    let actor = await createActor(tenant.id);
+
+    let created = await cargoClient.document.create({
+      tenantId: tenant.id,
+      environmentId: environment.id,
+      title: 'Background Version',
+      content: 'first',
+      actorId: actor.id
+    });
+
+    await cargoClient.document.update({
+      tenantId: tenant.id,
+      environmentId: environment.id,
+      documentId: created.id,
+      content: 'second',
+      actorId: actor.id
+    });
+    await flushDocument(created.id);
+
+    let dueAt = subtractHours(new Date(), 1);
+    await db.document.update({
+      where: {
+        id: created.id
+      },
+      data: {
+        draftVersionExpiresAt: dueAt
+      }
+    });
+
+    let ready = await db.document.findMany({
+      where: {
+        draftVersionExpiresAt: {
+          lte: new Date()
+        },
+        file: {
+          status: 'active'
+        }
+      },
+      take: 10,
+      select: {
+        id: true
+      }
+    });
+    expect(ready.map(document => document.id)).toContain(created.id);
+
+    let flushed = await flushExpiredDraftVersion({
+      documentId: created.id,
+      expectedDraftVersionExpiresAt: dueAt
+    });
+    let retried = await flushExpiredDraftVersion({
+      documentId: created.id,
+      expectedDraftVersionExpiresAt: dueAt
+    });
+
+    let documentRecord = await db.document.findUniqueOrThrow({
+      where: {
+        id: created.id
+      },
+      include: {
+        currentVersion: true
+      }
+    });
+    let versions = await cargoClient.documentVersion.list({
+      tenantId: tenant.id,
+      environmentId: environment.id,
+      documentId: created.id,
+      limit: 10
+    });
+
+    expect(flushed?.createdVersionId).toBe(documentRecord.currentVersion?.id);
+    expect(retried).toBeNull();
+    expect(documentRecord.draftVersionExpiresAt).toBeNull();
+    expect(versions.items).toHaveLength(2);
+    expect(versions.items[0]).toMatchObject({
+      id: documentRecord.currentVersion?.id,
+      content: 'second',
+      previousVersionId: created.currentVersionId!
+    });
+    expect(versions.items[1]).toMatchObject({
+      id: created.currentVersionId!,
+      content: 'second'
+    });
+  });
+
+  it('skips stale and actively drafted draft version flush jobs', async () => {
+    let { tenant, environment } = await createScope();
+    let actor = await createActor(tenant.id);
+
+    let staleDocument = await cargoClient.document.create({
+      tenantId: tenant.id,
+      environmentId: environment.id,
+      title: 'Stale Version Job',
+      content: 'first',
+      actorId: actor.id
+    });
+    await cargoClient.document.update({
+      tenantId: tenant.id,
+      environmentId: environment.id,
+      documentId: staleDocument.id,
+      content: 'second',
+      actorId: actor.id
+    });
+    await flushDocument(staleDocument.id);
+
+    let staleExpectedAt = subtractHours(new Date(), 1);
+    let newerExpiresAt = new Date(Date.now() + 60 * 60 * 1000);
+    await db.document.update({
+      where: {
+        id: staleDocument.id
+      },
+      data: {
+        draftVersionExpiresAt: newerExpiresAt
+      }
+    });
+
+    let staleResult = await flushExpiredDraftVersion({
+      documentId: staleDocument.id,
+      expectedDraftVersionExpiresAt: staleExpectedAt
+    });
+    let staleRecord = await db.document.findUniqueOrThrow({
+      where: {
+        id: staleDocument.id
+      }
+    });
+    let staleVersions = await cargoClient.documentVersion.list({
+      tenantId: tenant.id,
+      environmentId: environment.id,
+      documentId: staleDocument.id,
+      limit: 10
+    });
+
+    expect(staleResult).toBeNull();
+    expect(staleRecord.draftVersionExpiresAt?.getTime()).toBe(newerExpiresAt.getTime());
+    expect(staleVersions.items).toHaveLength(1);
+
+    let draftedDocument = await cargoClient.document.create({
+      tenantId: tenant.id,
+      environmentId: environment.id,
+      title: 'Active Draft Version Job',
+      content: 'first',
+      actorId: actor.id
+    });
+    await cargoClient.document.update({
+      tenantId: tenant.id,
+      environmentId: environment.id,
+      documentId: draftedDocument.id,
+      content: 'second',
+      actorId: actor.id
+    });
+    await flushDocument(draftedDocument.id);
+
+    let dueAt = subtractHours(new Date(), 1);
+    await db.document.update({
+      where: {
+        id: draftedDocument.id
+      },
+      data: {
+        draftVersionExpiresAt: dueAt
+      }
+    });
+    await cargoClient.document.update({
+      tenantId: tenant.id,
+      environmentId: environment.id,
+      documentId: draftedDocument.id,
+      content: 'third',
+      actorId: actor.id
+    });
+
+    let draftedResult = await flushExpiredDraftVersion({
+      documentId: draftedDocument.id,
+      expectedDraftVersionExpiresAt: dueAt
+    });
+    let draftedRecord = await db.document.findUniqueOrThrow({
+      where: {
+        id: draftedDocument.id
+      },
+      include: {
+        currentVersion: true
+      }
+    });
+    let draftedVersions = await cargoClient.documentVersion.list({
+      tenantId: tenant.id,
+      environmentId: environment.id,
+      documentId: draftedDocument.id,
+      limit: 10
+    });
+
+    expect(draftedResult).toBeNull();
+    expect(
+      await internalDocumentDraftService.getDraftByDocumentId(draftedDocument.id)
+    ).not.toBeNull();
+    expect(draftedRecord.currentVersion?.id).toBe(draftedDocument.currentVersionId);
+    expect(draftedRecord.draftVersionExpiresAt?.getTime()).toBe(dueAt.getTime());
+    expect(draftedVersions.items).toHaveLength(1);
+  });
+
   it('forks a cloned document on first write and leaves the source untouched', async () => {
     let { tenant, environment } = await createScope();
 
@@ -637,15 +936,18 @@ describe('cargo document.e2e', () => {
       }
     });
 
-    await documentDraftService.clearDocumentState(child.id);
+    await internalDocumentDraftService.clearDocumentState(child.id);
 
-    let linkedChildren = await documentService.listLinkedChildDocumentsForLiveSync({
-      parentDocumentId: parent.id
-    });
-    let syncableChildren = await documentService.listSyncableChildDocumentIdsForVersionSync({
-      parentDocumentVersionId: parent.currentVersionId!,
-      limit: 10
-    });
+    let linkedChildren = await internalDocumentSyncService.listLinkedChildDocumentsForLiveSync(
+      {
+        parentDocumentId: parent.id
+      }
+    );
+    let syncableChildren =
+      await internalDocumentSyncService.listSyncableChildDocumentIdsForVersionSync({
+        parentDocumentVersionId: parent.currentVersionId!,
+        limit: 10
+      });
 
     expect(childRecord?.isContentOwner).toBe(true);
     expect(linkedChildren.map(document => document.id)).not.toContain(child.id);
@@ -719,7 +1021,9 @@ describe('cargo document.e2e', () => {
     expect(flushedParent!.content).toBe('second');
     expect(childAfterMatchingWrite.content).toBe('second');
     expect(childRecordAfterMatchingWrite?.isContentOwner).toBe(false);
-    expect(childRecordAfterMatchingWrite?.contentOid).toBe(parentRecordAfterFirstUpdate?.contentOid);
+    expect(childRecordAfterMatchingWrite?.contentOid).toBe(
+      parentRecordAfterFirstUpdate?.contentOid
+    );
     expect(childVersionsAfterMatchingWrite.items).toHaveLength(1);
 
     await db.documentVersion.update({
@@ -961,14 +1265,16 @@ describe('cargo document.e2e', () => {
     });
     let flushedParent = await flushDocument(parent.id);
 
-    let firstPage = await documentService.listSyncableChildDocumentIdsForVersionSync({
-      parentDocumentVersionId: flushedParent!.currentVersion!.id,
-      limit: 100
-    });
-    let syncResult = await documentService.syncChildDocumentVersionFromParentVersion({
-      parentDocumentVersionId: flushedParent!.currentVersion!.id,
-      childDocumentId: child.id
-    });
+    let firstPage =
+      await internalDocumentSyncService.listSyncableChildDocumentIdsForVersionSync({
+        parentDocumentVersionId: flushedParent!.currentVersion!.id,
+        limit: 100
+      });
+    let syncResult =
+      await internalDocumentSyncService.syncChildDocumentVersionFromParentVersion({
+        parentDocumentVersionId: flushedParent!.currentVersion!.id,
+        childDocumentId: child.id
+      });
     let childAfterAttempt = await cargoClient.document.get({
       tenantId: tenant.id,
       environmentId: environment.id,
@@ -1029,10 +1335,11 @@ describe('cargo document.e2e', () => {
     });
     let flushedParent = await flushDocument(parent.id);
 
-    let firstPage = await documentService.listSyncableChildDocumentIdsForVersionSync({
-      parentDocumentVersionId: flushedParent!.currentVersion!.id,
-      limit: 100
-    });
+    let firstPage =
+      await internalDocumentSyncService.listSyncableChildDocumentIdsForVersionSync({
+        parentDocumentVersionId: flushedParent!.currentVersion!.id,
+        limit: 100
+      });
     let childAfterAttempt = await cargoClient.document.get({
       tenantId: tenant.id,
       environmentId: environment.id,
@@ -1087,15 +1394,17 @@ describe('cargo document.e2e', () => {
     });
     let flushedParent = await flushDocument(parent.id);
 
-    let firstPage = await documentService.listSyncableChildDocumentIdsForVersionSync({
-      parentDocumentVersionId: flushedParent!.currentVersion!.id,
-      limit: 2
-    });
-    let secondPage = await documentService.listSyncableChildDocumentIdsForVersionSync({
-      parentDocumentVersionId: flushedParent!.currentVersion!.id,
-      cursor: firstPage.nextCursor,
-      limit: 2
-    });
+    let firstPage =
+      await internalDocumentSyncService.listSyncableChildDocumentIdsForVersionSync({
+        parentDocumentVersionId: flushedParent!.currentVersion!.id,
+        limit: 2
+      });
+    let secondPage =
+      await internalDocumentSyncService.listSyncableChildDocumentIdsForVersionSync({
+        parentDocumentVersionId: flushedParent!.currentVersion!.id,
+        cursor: firstPage.nextCursor,
+        limit: 2
+      });
 
     expect(firstPage.childDocumentIds).toHaveLength(2);
     expect(secondPage.childDocumentIds).toHaveLength(1);
@@ -1169,12 +1478,12 @@ describe('cargo document.e2e', () => {
       }
     });
 
-    let staleVersions = await documentCleanupService.listStaleDocumentVersions();
+    let staleVersions = await listStaleDocumentVersions({ limit: 100 });
     let contentCountBefore = await db.documentContent.count();
 
     expect(staleVersions.map(version => version.id)).toContain(created.currentVersionId);
 
-    let cleaned = await documentCleanupService.cleanupDocumentVersion({
+    let cleaned = await cleanupDocumentVersion({
       documentVersionId: created.currentVersionId!
     });
 
@@ -1217,9 +1526,11 @@ describe('cargo document.e2e', () => {
       actorId: actor.id
     });
 
-    expect(await documentDraftService.listDirtyDocumentIds()).toContain(created.id);
+    expect(await internalDocumentDraftService.listDirtyDocumentIds()).toContain(created.id);
 
-    let claimedRevision = await documentDraftService.claimDirtyDocumentRevision(created.id);
+    let claimedRevision = await internalDocumentDraftService.claimDirtyDocumentRevision(
+      created.id
+    );
 
     expect(claimedRevision).toBe(1);
 
@@ -1231,7 +1542,7 @@ describe('cargo document.e2e', () => {
       actorId: actor.id
     });
 
-    let flushed = await documentService.flushDocumentDraft({
+    let flushed = await flushDocumentDraft({
       documentId: created.id,
       force: true,
       queuedRevision: claimedRevision!
@@ -1245,8 +1556,12 @@ describe('cargo document.e2e', () => {
 
     expect(flushed?.id).toBe(created.id);
     expect(fetched.content).toBe('third');
-    expect(await documentDraftService.getDraftByDocumentId(created.id)).toBeNull();
-    expect(await documentDraftService.listDirtyDocumentIds()).not.toContain(created.id);
-    expect(await documentDraftService.claimDirtyDocumentRevision(created.id)).toBeNull();
+    expect(await internalDocumentDraftService.getDraftByDocumentId(created.id)).toBeNull();
+    expect(await internalDocumentDraftService.listDirtyDocumentIds()).not.toContain(
+      created.id
+    );
+    expect(
+      await internalDocumentDraftService.claimDirtyDocumentRevision(created.id)
+    ).toBeNull();
   });
 });

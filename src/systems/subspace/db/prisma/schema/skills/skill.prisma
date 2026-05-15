@@ -6,6 +6,9 @@ model SkillEntity {
   name        String
   description String?
 
+  /// [EntityImage]
+  image Json?
+
   ownerSkillOid BigInt? @unique
   ownerSkill    Skill?  @relation("SkillEntityOwner", fields: [ownerSkillOid], references: [oid], onDelete: SetNull)
 
@@ -41,6 +44,9 @@ model Skill {
   description     String?
   metadata        Json?
   privateMetadata Json?
+
+  /// [EntityImage]
+  image Json?
 
   clientName        String
   clientDescription String?
@@ -88,6 +94,7 @@ model Skill {
   skillItems         SkillItem[]
   skillProviderLinks SkillProviderLink[]
   skillEvents        SkillEvent[]
+  skillGroupItems    SkillGroupItem[]
 }
 
 enum SkillEventType {
@@ -158,8 +165,7 @@ model SkillIntegration {
   itemOid BigInt    @unique
   item    SkillItem @relation(fields: [itemOid], references: [oid], onDelete: Cascade)
 
-  createdAt          DateTime            @default(now())
-  skillTemplateItems SkillTemplateItem[]
+  createdAt DateTime @default(now())
 
   @@unique([skillOid, integrationOid])
 }
@@ -185,8 +191,7 @@ model SkillProvider {
   itemOid BigInt    @unique
   item    SkillItem @relation(fields: [itemOid], references: [oid], onDelete: Cascade)
 
-  createdAt          DateTime            @default(now())
-  skillTemplateItems SkillTemplateItem[]
+  createdAt DateTime @default(now())
 
   @@unique([skillOid, providerOid])
 }

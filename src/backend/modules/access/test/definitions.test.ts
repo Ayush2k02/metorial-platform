@@ -53,6 +53,11 @@ describe('definitions', () => {
     });
 
     it('should contain consumer cargo scopes', () => {
+      expect(scopes).toContain('consumer#organization:read');
+      expect(scopes).toContain('consumer#project:read');
+      expect(scopes).toContain('consumer#instance:read');
+      expect(scopes).toContain('consumer#instance.portal:read');
+      expect(scopes).toContain('consumer#instance.profile:read');
       expect(scopes).toContain('consumer#instance.file:read');
       expect(scopes).toContain('consumer#instance.file:write');
       expect(scopes).toContain('consumer#instance.file_link:read');
@@ -60,6 +65,7 @@ describe('definitions', () => {
       expect(scopes).toContain('consumer#instance.document:read');
       expect(scopes).toContain('consumer#instance.document:write');
       expect(scopes).toContain('consumer#instance.store:read');
+      expect(scopes).toContain('consumer#instance.store:write');
     });
 
     it('should contain instance.secret scopes', () => {
@@ -246,8 +252,23 @@ describe('definitions', () => {
 
   describe('instancePublishableTokenWithConsumerScopes', () => {
     it('should include consumer-specific cargo scopes', () => {
-      expect(instancePublishableTokenWithConsumerScopes).toContain('consumer#instance.file:read');
-      expect(instancePublishableTokenWithConsumerScopes).toContain('consumer#instance.file:write');
+      expect(instancePublishableTokenWithConsumerScopes).toContain(
+        'consumer#organization:read'
+      );
+      expect(instancePublishableTokenWithConsumerScopes).toContain('consumer#project:read');
+      expect(instancePublishableTokenWithConsumerScopes).toContain('consumer#instance:read');
+      expect(instancePublishableTokenWithConsumerScopes).toContain(
+        'consumer#instance.portal:read'
+      );
+      expect(instancePublishableTokenWithConsumerScopes).toContain(
+        'consumer#instance.profile:read'
+      );
+      expect(instancePublishableTokenWithConsumerScopes).toContain(
+        'consumer#instance.file:read'
+      );
+      expect(instancePublishableTokenWithConsumerScopes).toContain(
+        'consumer#instance.file:write'
+      );
       expect(instancePublishableTokenWithConsumerScopes).toContain(
         'consumer#instance.file_link:read'
       );
@@ -260,13 +281,20 @@ describe('definitions', () => {
       expect(instancePublishableTokenWithConsumerScopes).toContain(
         'consumer#instance.document:write'
       );
-      expect(instancePublishableTokenWithConsumerScopes).toContain('consumer#instance.store:read');
+      expect(instancePublishableTokenWithConsumerScopes).toContain(
+        'consumer#instance.store:read'
+      );
+      expect(instancePublishableTokenWithConsumerScopes).toContain(
+        'consumer#instance.store:write'
+      );
     });
 
     it('should not include regular file scopes for consumers', () => {
       expect(instancePublishableTokenWithConsumerScopes).not.toContain('instance.file:read');
       expect(instancePublishableTokenWithConsumerScopes).not.toContain('instance.file:write');
-      expect(instancePublishableTokenWithConsumerScopes).not.toContain('instance.file_link:read');
+      expect(instancePublishableTokenWithConsumerScopes).not.toContain(
+        'instance.file_link:read'
+      );
       expect(instancePublishableTokenWithConsumerScopes).not.toContain(
         'instance.file_link:write'
       );
@@ -279,8 +307,12 @@ describe('definitions', () => {
     });
 
     it('should include consumer skill scopes', () => {
-      expect(instancePublishableTokenWithConsumerScopes).toContain('consumer#instance.skill:read');
-      expect(instancePublishableTokenWithConsumerScopes).toContain('consumer#instance.skill:write');
+      expect(instancePublishableTokenWithConsumerScopes).toContain(
+        'consumer#instance.skill:read'
+      );
+      expect(instancePublishableTokenWithConsumerScopes).toContain(
+        'consumer#instance.skill:write'
+      );
     });
   });
 

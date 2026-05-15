@@ -26,6 +26,7 @@ import {
 import { voyager, voyagerIndex, voyagerSource } from '@metorial-subspace/module-search';
 import { checkTenant } from '@metorial-subspace/module-tenant';
 import { cargo, ensureCargoScope } from '../cargo';
+import { createStoreForPlainTemplate } from '../definitions';
 import {
   skillTemplateArchivedQueue,
   skillTemplateCreatedQueue,
@@ -45,6 +46,14 @@ export type SkillTemplateRecord = Prisma.SkillTemplateGetPayload<{
   include: typeof skillTemplateInclude;
 }>;
 
+export type SkillTemplateWithEnrichedStoreId<
+  T extends {
+    storeId: string | null;
+  }
+> = T & {
+  storeId: string | null;
+};
+
 type SkillTemplateWriteInput = {
   name?: string;
   description?: string | null;
@@ -55,38 +64,44 @@ type SkillTemplateWriteInput = {
 let getSlug = (input: { name: string }) =>
   `${slugify(input.name)}-${generatePlainId(7).toLowerCase()}`.toLowerCase();
 
-class skillTemplateServiceImpl {
-  private getAccessibleScope(d: {
-    tenant: Tenant;
-    solution: Solution;
-    environment: Environment;
-    owner?: SkillTemplateOwner[];
-  }) {
-    let scope: Prisma.SkillTemplateWhereInput[] = [];
-    let includeSystem = !d.owner?.length || d.owner.includes('system');
-    let includeTenant = !d.owner?.length || d.owner.includes('tenant');
+export let getAccessibleScope = (d: {
+  tenant: Tenant;
+  solution: Solution;
+  environment: Environment;
+  owner?: SkillTemplateOwner[];
+}) => {
+  let scope: Prisma.SkillTemplateWhereInput[] = [];
+  let includeSystem = !d.owner?.length || d.owner.includes('system');
+  let includeTenant = !d.owner?.length || d.owner.includes('tenant');
 
-    if (includeSystem) {
-      scope.push({
-        owner: 'system',
-        solutionOid: d.solution.oid,
-        tenantOid: null,
-        environmentOid: null
-      });
-    }
-
-    if (includeTenant) {
-      scope.push({
-        owner: 'tenant',
-        solutionOid: d.solution.oid,
-        tenantOid: d.tenant.oid,
-        environmentOid: d.environment.oid
-      });
-    }
-
-    return scope;
+  if (includeSystem) {
+    scope.push({
+      owner: 'system',
+      solutionOid: d.solution.oid,
+      tenantOid: null,
+      environmentOid: null
+    });
+    scope.push({
+      owner: 'system',
+      solutionOid: null,
+      tenantOid: null,
+      environmentOid: null
+    });
   }
 
+  if (includeTenant) {
+    scope.push({
+      owner: 'tenant',
+      solutionOid: d.solution.oid,
+      tenantOid: d.tenant.oid,
+      environmentOid: d.environment.oid
+    });
+  }
+
+  return scope;
+};
+
+class skillTemplateServiceImpl {
   private getTemplateUpdateData(d: {
     current: SkillTemplate;
     input: SkillTemplateWriteInput;
@@ -117,6 +132,26 @@ class skillTemplateServiceImpl {
     );
   }
 
+  async enrichSkillTemplates<T extends SkillTemplateRecord>(d: {
+    tenant: Tenant;
+    environment: Environment;
+    skillTemplates: T[];
+  }): Promise<SkillTemplateWithEnrichedStoreId<T>[]> {
+    if (d.skillTemplates.length === 0) return [];
+
+    let cargoScope = await ensureCargoScope(d);
+    let cargoTemplates = await cargo.skillTemplate.getMany({
+      ...cargoScope,
+      skillTemplateIds: d.skillTemplates.map(template => template.id)
+    });
+    let cargoTemplateById = new Map(cargoTemplates.map(template => [template.id, template]));
+
+    return d.skillTemplates.map(template => ({
+      ...template,
+      storeId: cargoTemplateById.get(template.id)?.storeId ?? template.storeId
+    }));
+  }
+
   async listSkillTemplates(d: {
     tenant: Tenant;
     solution: Solution;
@@ -134,7 +169,7 @@ class skillTemplateServiceImpl {
     d.search = d.search?.trim();
     if (!d.search?.length) d.search = undefined;
 
-    let accessibleScope = this.getAccessibleScope(d);
+    let accessibleScope = getAccessibleScope(d);
     let search = d.search
       ? await voyager.record.search({
           tenantId: d.tenant.id,
@@ -145,53 +180,54 @@ class skillTemplateServiceImpl {
       : null;
 
     return Paginator.create(({ prisma }) =>
-      prisma(
-        async opts =>
-          await db.skillTemplate.findMany({
-            ...opts,
-            where: {
-              ...normalizeStatusForList(d).noParent,
-              OR: accessibleScope.length ? accessibleScope : undefined,
-              AND: [
-                d.ids ? { id: { in: d.ids } } : undefined!,
-                search ? { id: { in: search.map(r => r.documentId) } } : undefined!,
-                d.providerIds
-                  ? {
-                      skillTemplateItems: {
-                        some: {
-                          provider: {
-                            is: {
-                              provider: {
-                                id: { in: d.providerIds }
-                              }
-                            }
+      prisma(async opts => {
+        let skillTemplates = await db.skillTemplate.findMany({
+          ...opts,
+          where: {
+            ...normalizeStatusForList(d).noParent,
+            OR: accessibleScope.length ? accessibleScope : undefined,
+            AND: [
+              d.ids ? { id: { in: d.ids } } : undefined!,
+              search ? { id: { in: search.map(r => r.documentId) } } : undefined!,
+              d.providerIds
+                ? {
+                    skillTemplateItems: {
+                      some: {
+                        provider: {
+                          is: {
+                            id: { in: d.providerIds }
                           }
                         }
                       }
                     }
-                  : undefined!,
-                d.integrationIds
-                  ? {
-                      skillTemplateItems: {
-                        some: {
-                          integration: {
-                            is: {
-                              integration: {
-                                id: { in: d.integrationIds }
-                              }
-                            }
+                  }
+                : undefined!,
+              d.integrationIds
+                ? {
+                    skillTemplateItems: {
+                      some: {
+                        integration: {
+                          is: {
+                            id: { in: d.integrationIds }
                           }
                         }
                       }
                     }
-                  : undefined!,
-                d.createdAt ? { createdAt: normalizeDateFilter(d.createdAt) } : undefined!,
-                d.updatedAt ? { updatedAt: normalizeDateFilter(d.updatedAt) } : undefined!
-              ].filter(Boolean)
-            },
-            include: skillTemplateInclude
-          })
-      )
+                  }
+                : undefined!,
+              d.createdAt ? { createdAt: normalizeDateFilter(d.createdAt) } : undefined!,
+              d.updatedAt ? { updatedAt: normalizeDateFilter(d.updatedAt) } : undefined!
+            ].filter(Boolean)
+          },
+          include: skillTemplateInclude
+        });
+
+        return await this.enrichSkillTemplates({
+          tenant: d.tenant,
+          environment: d.environment,
+          skillTemplates
+        });
+      })
     );
   }
 
@@ -206,7 +242,7 @@ class skillTemplateServiceImpl {
       where: {
         id: d.skillTemplateId,
         ...normalizeStatusForGet(d).noParent,
-        OR: this.getAccessibleScope(d)
+        OR: getAccessibleScope(d)
       },
       include: skillTemplateInclude
     });
@@ -214,7 +250,13 @@ class skillTemplateServiceImpl {
       throw new ServiceError(notFoundError('skillTemplate', d.skillTemplateId));
     }
 
-    return skillTemplate;
+    let [enrichedSkillTemplate] = await this.enrichSkillTemplates({
+      tenant: d.tenant,
+      environment: d.environment,
+      skillTemplates: [skillTemplate]
+    });
+
+    return enrichedSkillTemplate ?? skillTemplate;
   }
 
   async createSkillTemplate(d: {
@@ -258,11 +300,7 @@ class skillTemplateServiceImpl {
           skillTemplateId: newId.id
         })
       : await (async () => {
-          let cargoStore = await cargo.store.create({
-            ...cargoScope,
-            name: `Skill Template Store - ${name}`,
-            access: 'public_read'
-          });
+          let cargoStore = await createStoreForPlainTemplate(cargoScope, name);
 
           return await cargo.skillTemplate.create({
             ...cargoScope,
@@ -326,7 +364,13 @@ class skillTemplateServiceImpl {
 
     await skillTemplateCreatedQueue.add({ skillTemplateId: skillTemplate.id });
 
-    return skillTemplate;
+    let [enrichedSkillTemplate] = await this.enrichSkillTemplates({
+      tenant: d.tenant,
+      environment: d.environment,
+      skillTemplates: [skillTemplate]
+    });
+
+    return enrichedSkillTemplate ?? skillTemplate;
   }
 
   async updateSkillTemplate(d: {
@@ -346,7 +390,7 @@ class skillTemplateServiceImpl {
 
     let cargoScope = await ensureCargoScope(d);
 
-    return await withTransaction(async db => {
+    let template = await withTransaction(async db => {
       let template = await db.skillTemplate.update({
         where: {
           oid: d.skillTemplate.oid
@@ -370,6 +414,14 @@ class skillTemplateServiceImpl {
 
       return template;
     });
+
+    let [enrichedTemplate] = await this.enrichSkillTemplates({
+      tenant: d.tenant,
+      environment: d.environment,
+      skillTemplates: [template]
+    });
+
+    return enrichedTemplate ?? template;
   }
 
   async archiveSkillTemplate(d: {
@@ -394,7 +446,13 @@ class skillTemplateServiceImpl {
 
     await skillTemplateArchivedQueue.add({ skillTemplateId: skillTemplate.id });
 
-    return skillTemplate;
+    let [enrichedSkillTemplate] = await this.enrichSkillTemplates({
+      tenant: d.tenant,
+      environment: d.environment,
+      skillTemplates: [skillTemplate]
+    });
+
+    return enrichedSkillTemplate ?? skillTemplate;
   }
 }
 

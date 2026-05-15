@@ -9,6 +9,16 @@ export let v1ConsumerSurfacePresenter = Presenter.create(consumerSurfaceType)
     status: consumerSurface.status,
     name: consumerSurface.name,
     description: consumerSurface.description,
+    allow_consumer_skill_authoring: consumerSurface.allowConsumerSkillAuthoring,
+    allow_consumer_skill_publishing: consumerSurface.allowConsumerSkillPublishing,
+    skill_configuration: {
+      id: consumerSurface.skillConfiguration.id,
+      is_default: consumerSurface.skillConfiguration.isDefault,
+      allow_scripts: consumerSurface.skillConfiguration.allowScripts,
+      allowed_file_extensions: consumerSurface.skillConfiguration.allowedFileExtensions,
+      allow_non_standard_directories:
+        consumerSurface.skillConfiguration.allowNonStandardDirectories
+    },
 
     auth: {
       object: 'consumer.surface.auth' as const,
@@ -26,6 +36,15 @@ export let v1ConsumerSurfacePresenter = Presenter.create(consumerSurfaceType)
       status: v.enumOf(['active', 'archived', 'deleted']),
       name: v.string(),
       description: v.nullable(v.string()),
+      allow_consumer_skill_authoring: v.boolean(),
+      allow_consumer_skill_publishing: v.boolean(),
+      skill_configuration: v.object({
+        id: v.string(),
+        is_default: v.boolean(),
+        allow_scripts: v.boolean(),
+        allowed_file_extensions: v.array(v.string()),
+        allow_non_standard_directories: v.boolean()
+      }),
       auth: v.object({
         object: v.literal('consumer.surface.auth'),
         session_expiry_time_in_seconds: v.number(),
