@@ -1,0 +1,11 @@
+# Configuration for the bundled object-storage service.
+# The service defaults to binding 127.0.0.1, which is unreachable from other
+# containers; 0.0.0.0 is required inside Docker.
+
+[server]
+host = "0.0.0.0"
+port = 8080
+
+[backend]
+type = "local"
+root_path = "/app/data"

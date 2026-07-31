@@ -1,214 +1,149 @@
 # Self-Hosting Metorial
 
-This guide walks you through self-hosting Metorial on your own infrastructure using Docker Compose.
+This guide walks you through self-hosting Metorial's core platform using Docker
+Compose. It reflects what the `self-hosting/` stack actually ships today.
 
 ## Prerequisites
 
-- Docker and Docker Compose installed
-- At least 8GB of RAM available
-- Sufficient disk space for volumes (recommended: 20GB+)
+- Docker and Docker Compose
+- Node.js 18+ and [Bun](https://bun.sh) (for building the dashboard)
+- Roughly 4GB of RAM for the containers
 
-## Architecture Overview
+## What the stack includes
 
-Metorial consists of three main application components and several supporting services:
+The compose file at `self-hosting/docker-compose.yml` starts:
 
-### Application Components
+| Service          | Image                                    | Purpose                              |
+| ---------------- | ---------------------------------------- | ------------------------------------ |
+| `api`            | `ghcr.io/metorial/metorial-api:dev`      | Core API, MCP API, portals, file API |
+| `postgres-db`    | `postgres:17`                            | Primary database                     |
+| `redis-db`       | `redis:latest`                           | Queues, caching, rate limiting       |
+| `mongodb`        | `mongo:latest`                           | Usage data                           |
+| `object-storage` | `ghcr.io/metorial/object-storage:latest` | File/object storage                  |
 
-**API Service** - The core backend service built with Bun/TypeScript that handles:
+The dashboard frontend is built from this repository and served locally by
+`self-hosting/run.sh`.
 
-- REST API endpoints
-- MCP protocol implementation
-- OAuth provider integration
-- Portal management
-- Integration APIs
+### What the stack does not include (yet)
 
-**Engine Service** - A Go-based gRPC service that:
+The API delegates provider/session features to sibling services (subspace,
+shuttle, slates-hub, relay, nebula, and others) that are part of this
+repository but do not have published container images. The compose file sets
+their URLs to documented placeholders: the API validates that they are set at
+startup but only contacts them when the corresponding feature is used.
 
-- Manages MCP server instances
-- Handles containerized tool execution
-- Provides resource management
+With only the bundled services you get: account signup/login, organizations,
+projects, instances, API keys, and the full dashboard UI. Deploying providers
+and running MCP sessions requires the sibling services; see
+"Provider OAuth (bring your own app)" below for how auth is wired when they
+are present.
 
-**Frontend** - React-based dashboard providing:
-
-- Web interface for managing integrations
-- MCP server explorer
-- Monitoring and debugging tools
-
-### Supporting Services
-
-- **PostgreSQL** - Primary database for application data
-- **MongoDB** - Stores usage data and logs
-- **Redis** - Caching and real-time data processing
-- **Meilisearch** - Search functionality
-- **MinIO** - Object storage
-- **OpenSearch** - Log aggregation and search
-- **etcd** - Distributed configuration management
-
-## Configuration
-
-### Environment Variables
-
-Create a `.env` file in the `deployment/compose/` directory with the following required variables:
+## Quick start
 
 ```bash
-# Required
-SECRET=your-secret-key-min-32-chars
-HOST=http://localhost
+git clone https://github.com/metorial/metorial-platform.git
+cd metorial-platform
 
-# Email (AWS SES)
-EMAIL_SES_ACCESS_KEY_ID=your-access-key
-EMAIL_SES_SECRET_ACCESS_KEY=your-secret-key
-EMAIL_SES_REGION=us-east-1
-EMAIL_FROM_NAME=Metorial
-
-# Optional: GitHub SCM integration
-SCM_GITHUB_CLIENT_ID=your-github-client-id
-SCM_GITHUB_CLIENT_SECRET=your-github-client-secret
-
-# Optional: Deno Deploy
-DENO_DEPLOY_TOKEN=your-deno-token
-DENO_ORGANIZATION_ID=your-org-id
+./self-hosting/run.sh --host localhost --secret $(openssl rand -hex 32)
 ```
 
-### Port Mappings
+The script builds the dashboard (first run takes a few minutes), starts the
+backend containers, and serves the frontend. When it finishes:
 
-The following ports will be exposed on your host:
+1. Open `http://localhost:3300/auth/signup`
+2. Create an account (email + password; no email verification is required)
+3. Create a workspace and a project
+4. You land in the dashboard at `/i/<instance-slug>`
 
-**Application Ports:**
-
-- 4300 - Dashboard frontend
-- 4310 - Core API
-- 4311 - MCP API
-- 4312 - Marketplace API
-- 4313 - OAuth provider
-- 4314 - Private API
-- 4315 - Portals API
-- 4316 - Integrations API
-- 4321 - ID API
-- 50050 - Engine gRPC
-
-**Service Ports:**
-
-- 35432 - PostgreSQL
-- 36379 - Redis
-- 32707 - MongoDB
-- 37700 - Meilisearch
-- 32379, 32380 - etcd
-- 9000, 9001 - MinIO
-- 9200, 9600 - OpenSearch
-- 5601 - OpenSearch Dashboards
-
-## Running Metorial
-
-### Start All Services
-
-From the repository root, run:
+To start only the backend containers without the frontend build:
 
 ```bash
-docker compose -f ./deployment/compose/metorial.docker-compose.yml up
+cd self-hosting
+docker compose up -d
 ```
 
-Add `-d` to run in detached mode:
+Every variable has a working localhost default; see `self-hosting/.env.example`
+for the ones you can override (`HOST`, `PROTOCOL`, `SECRET`, `FILES_PORT`,
+SMTP settings).
+
+### Ports
+
+| Port                          | Service                                                                 |
+| ----------------------------- | ----------------------------------------------------------------------- |
+| 3300                          | Dashboard frontend                                                      |
+| 4310                          | Core API                                                                |
+| 4311                          | MCP API                                                                 |
+| 4313                          | OAuth                                                                   |
+| 4314                          | Private API                                                             |
+| 4315                          | Portals API                                                             |
+| 4316                          | Integrations API                                                        |
+| 4318                          | File contents (override with `FILES_PORT` if an OTLP collector uses it) |
+| 35432 / 36379 / 32707 / 38080 | postgres / redis / mongo / object storage                               |
+
+### Management
 
 ```bash
-docker compose -f ./deployment/compose/metorial.docker-compose.yml up -d
+./self-hosting/run.sh --status   # show container + web server status
+./self-hosting/run.sh --logs     # tail backend logs
+./self-hosting/run.sh --stop     # stop everything
 ```
 
-### Initial Startup
+Postgres, redis, mongo, and object storage persist in named Docker volumes;
+`docker compose down -v` in `self-hosting/` resets all data.
 
-On first run, the services will:
+## Provider OAuth (bring your own app)
 
-1. Download required Docker images
-2. Create data volumes in `deployment/compose/_volumes/`
-3. Build the API and Engine services
-4. Run database migrations
-5. Start all services
+Metorial supports operator-supplied OAuth applications ("bring your own
+credentials") as a first-class feature; nothing in the flow depends on
+Metorial's hosted infrastructure:
 
-This process may take 5-10 minutes depending on your system.
+- In the dashboard, **Connect → Auth Credentials → create** takes a Client ID
+  and Client Secret for a provider and shows you the exact redirect URI to
+  register with the provider
+  (`src/metorial-frontend/apps/dashboard/src/slices/product/scenes/providerAuthCredentials/modal.tsx`).
+- Credentials are stored per-tenant with origin `tenant_created`
+  (`src/subspace/modules/auth/src/services/providerAuthCredentials.ts`); the
+  alternative `managed_backing` origin backs Metorial's hosted credential
+  pool and is not required for self-hosting.
+- The redirect URI is served by the subspace public app and has the shape
+  `<SUBSPACE PUBLIC_SERVICE_URL>/oauth-callback/<tenant>-<provider>-<type>`
+  (`src/subspace/db/src/utils/getOAuthCallbackUrl.ts`). It dispatches to the
+  provider backend's callback: `/slates-hub/callback` for catalog providers
+  (`src/subspace/provider-backends/provider-slates/src/queues/sync/syncSlateVersion.ts`)
+  or `/shuttle-oauth/callback` for remote MCP servers
+  (`src/subspace/provider-backends/provider-shuttle/src/lib/upsertShuttleVersion.ts`).
 
-### Verify Installation
+Operator checklist for, e.g., GitHub or Slack:
 
-Once all services are running, verify the installation:
+1. Create an OAuth app in the provider's developer console
+   (GitHub: _Settings → Developer settings → OAuth Apps_;
+   Slack: _api.slack.com/apps → Create New App → OAuth & Permissions_).
+2. In the Metorial dashboard, open the provider's Auth Credentials dialog and
+   copy the displayed redirect URI into the OAuth app's redirect/callback URL
+   settings.
+3. Paste the app's Client ID and Client Secret into the dialog and save.
+4. Select these credentials in your provider deployment's auth configuration.
 
-1. Check service health:
+Provider notes:
 
-```bash
-docker compose -f ./deployment/compose/metorial.docker-compose.yml ps
-```
-
-2. Access the dashboard at `http://localhost:4300`
-3. Check API health at `http://localhost:4310/health`
-
-### Stop Services
-
-```bash
-docker compose -f ./deployment/compose/metorial.docker-compose.yml down
-```
-
-To remove volumes and reset data:
-
-```bash
-docker compose -f ./deployment/compose/metorial.docker-compose.yml down -v
-```
-
-## Data Persistence
-
-Data is persisted in the `deployment/compose/_volumes/` directory:
-
-- `postgres/` - Application database
-- `mongodb/` - Usage logs and analytics
-- `redis/` - Cache data
-- `meilisearch/` - Search indices
-- `minio/` - Object storage
-- `opensearch/` - Log data
-
-Back up this directory regularly to prevent data loss.
+- **GitHub** accepts plain `http://localhost` callback URLs, so a fully local
+  setup works.
+- **Slack requires HTTPS redirect URLs.** For a local instance you must put
+  the subspace public endpoint behind TLS (a reverse proxy with a
+  certificate, or a tunnel such as `cloudflared`/`ngrok`) and set the
+  subspace `PUBLIC_SERVICE_URL` to that HTTPS origin so the generated
+  redirect URI matches.
 
 ## Troubleshooting
 
-### Services Won't Start
-
-Check logs for specific services:
-
-```bash
-docker compose -f ./deployment/compose/metorial.docker-compose.yml logs api
-docker compose -f ./deployment/compose/metorial.docker-compose.yml logs engine
-```
-
-### Database Connection Issues
-
-Ensure PostgreSQL is fully initialized before the API starts. If needed, restart the API service:
-
-```bash
-docker compose -f ./deployment/compose/metorial.docker-compose.yml restart api
-```
-
-### Port Conflicts
-
-If you have conflicts with the default ports, modify the port mappings in `metorial.docker-compose.yml`. Update the corresponding environment variables in the API service to match your changes.
-
-### Resource Constraints
-
-Increase Docker's memory allocation if services crash or perform poorly. The stack requires at least 8GB of RAM to run comfortably.
-
-## Production Considerations
-
-For production deployments:
-
-1. Use strong, unique values for `SECRET`
-2. Configure proper SSL/TLS termination with a reverse proxy
-3. Set up regular database backups
-4. Configure appropriate resource limits in the compose file
-5. Enable authentication in OpenSearch and MongoDB
-6. Use external managed services for databases when possible
-7. Implement proper logging and monitoring
-8. Regularly update Docker images for security patches
-
-## Next Steps
-
-After successful deployment:
-
-1. Create an account through the dashboard
-2. Configure your first MCP server integration
-3. Review the [documentation](https://metorial.com/docs) for SDK usage
-4. Set up monitoring for your integrations
+- **API container restarts with `ENV VALIDATION: <var>`** - the container is
+  missing an environment variable; check `self-hosting/.env` against
+  `.env.example`.
+- **Migrations fail mentioning `prisma.config.ts`** - make sure the compose
+  bind-mounts `deployment/skeleton/prisma.config.ts` (present in the shipped
+  compose file); Prisma 7 requires it to resolve the datasource URL.
+- **Port 4318 already allocated** - another process (often an OpenTelemetry
+  collector) owns 4318; set `FILES_PORT` to a free port.
+- **`Unable to reach server http://relay:52110` (and similar) in api logs** -
+  expected background retries for unbundled sibling services; they do not
+  affect login or the dashboard.

@@ -380,11 +380,14 @@ if [ "$SKIP_BUILD" = false ]; then
     fi
     print_success "Dashboard directory found"
     
+    HAS_INSPECTOR=true
     if [ ! -d "$INSPECTOR_DIR" ]; then
-        print_error "Inspector directory not found at: $INSPECTOR_DIR"
-        exit 1
+        HAS_INSPECTOR=false
+        print_warning "Inspector directory not found at: $INSPECTOR_DIR"
+        print_info "Skipping the MCP Inspector (optional). The dashboard will still be built."
+    else
+        print_success "Inspector directory found"
     fi
-    print_success "Inspector directory found"
     
     # Check for Node.js
     print_step "Checking for Node.js..."
@@ -415,61 +418,51 @@ if [ "$SKIP_BUILD" = false ]; then
     BUN_VERSION=$(bun --version)
     print_success "Bun v$BUN_VERSION detected"
     
-    # Install dashboard dependencies
-    cd "$FRONTEND_DIR"
+    # Install workspace dependencies (the repository is a bun workspace, so a
+    # single install at the root covers the dashboard and all its packages)
+    cd "$REPO_ROOT"
     if [ ! -d "node_modules" ]; then
-        print_step "Installing dashboard dependencies..."
-        if npm install; then
-            print_success "Dashboard dependencies installed"
+        print_step "Installing workspace dependencies..."
+        if bun install; then
+            print_success "Workspace dependencies installed"
         else
-            print_error "Failed to install dashboard dependencies"
+            print_error "Failed to install workspace dependencies"
             exit 1
         fi
     else
-        print_info "Dashboard dependencies already installed"
+        print_info "Workspace dependencies already installed"
     fi
-    
+
     # Install inspector dependencies
-    cd "$INSPECTOR_DIR"
-    if [ ! -d "node_modules" ]; then
-        print_step "Installing inspector dependencies..."
-        if npm install; then
-            print_success "Inspector dependencies installed"
+    if [ "$HAS_INSPECTOR" = true ]; then
+        cd "$INSPECTOR_DIR"
+        if [ ! -d "node_modules" ]; then
+            print_step "Installing inspector dependencies..."
+            if npm install; then
+                print_success "Inspector dependencies installed"
+            else
+                print_error "Failed to install inspector dependencies"
+                exit 1
+            fi
         else
-            print_error "Failed to install inspector dependencies"
-            exit 1
+            print_info "Inspector dependencies already installed"
         fi
-    else
-        print_info "Inspector dependencies already installed"
     fi
     
     # Run prerequisite commands at repository root
     print_header "RUNNING PREREQUISITE BUILD STEPS"
-    
+
     cd "$REPO_ROOT"
-    
-    print_step "Running prisma:generate at repository root..."
+
+    print_step "Building dashboard dependencies (this may take a while)..."
     print_info "Location: $REPO_ROOT"
     echo ""
-    if bun run prisma:generate; then
+    if bun turbo run build --filter=@metorial/app-dashboard...; then
         echo ""
-        print_success "Prisma client generated successfully"
+        print_success "Dashboard dependencies built successfully"
     else
         echo ""
-        print_error "Prisma generation failed!"
-        print_info "Make sure your database connection is configured correctly"
-        exit 1
-    fi
-    
-    print_step "Running root build (this may take a while)..."
-    print_info "Location: $REPO_ROOT"
-    echo ""
-    if bun run build; then
-        echo ""
-        print_success "Root build completed successfully"
-    else
-        echo ""
-        print_error "Root build failed!"
+        print_error "Dashboard dependency build failed!"
         print_info "Check the error messages above for details"
         exit 1
     fi
@@ -504,26 +497,27 @@ if [ "$SKIP_BUILD" = false ]; then
     fi
     
     # Build Inspector
-    print_step "Building inspector application..."
-    cd "$INSPECTOR_DIR"
-    [ -d "$INSPECTOR_BUILD_OUTPUT_DIR" ] && rm -rf "$INSPECTOR_BUILD_OUTPUT_DIR"
-    
-    echo ""
-    if npm run frontend:build; then
+    if [ "$HAS_INSPECTOR" = true ]; then
+        print_step "Building inspector application..."
+        cd "$INSPECTOR_DIR"
+        [ -d "$INSPECTOR_BUILD_OUTPUT_DIR" ] && rm -rf "$INSPECTOR_BUILD_OUTPUT_DIR"
+
         echo ""
-        print_success "Inspector built successfully"
-    else
-        echo ""
-        print_error "Inspector build failed!"
-        print_info "Check the error messages above for details"
-        exit 1
+        if npm run frontend:build; then
+            echo ""
+            print_success "Inspector built successfully"
+        else
+            echo ""
+            print_error "Inspector build failed!"
+            print_info "Check the error messages above for details"
+            exit 1
+        fi
     fi
-    
+
     # Copy builds to output directory
     print_step "Copying builds to output directory..."
     mkdir -p "$FINAL_OUTPUT_DIR"
-    mkdir -p "$FINAL_INSPECTOR_OUTPUT_DIR"
-    
+
     if [ -d "$BUILD_OUTPUT_DIR" ] && [ "$(ls -A $BUILD_OUTPUT_DIR)" ]; then
         cp -r "$BUILD_OUTPUT_DIR"/* "$FINAL_OUTPUT_DIR/"
         print_success "Dashboard copied to output"
@@ -531,19 +525,22 @@ if [ "$SKIP_BUILD" = false ]; then
         print_error "Dashboard build is empty"
         exit 1
     fi
-    
-    if [ -d "$INSPECTOR_BUILD_OUTPUT_DIR" ] && [ "$(ls -A $INSPECTOR_BUILD_OUTPUT_DIR)" ]; then
-        cp -r "$INSPECTOR_BUILD_OUTPUT_DIR"/* "$FINAL_INSPECTOR_OUTPUT_DIR/"
-        print_success "Inspector copied to output"
-    else
-        print_error "Inspector build is empty"
-        exit 1
+
+    if [ "$HAS_INSPECTOR" = true ]; then
+        mkdir -p "$FINAL_INSPECTOR_OUTPUT_DIR"
+        if [ -d "$INSPECTOR_BUILD_OUTPUT_DIR" ] && [ "$(ls -A $INSPECTOR_BUILD_OUTPUT_DIR)" ]; then
+            cp -r "$INSPECTOR_BUILD_OUTPUT_DIR"/* "$FINAL_INSPECTOR_OUTPUT_DIR/"
+            print_success "Inspector copied to output"
+        else
+            print_error "Inspector build is empty"
+            exit 1
+        fi
+        INSPECTOR_SIZE=$(du -sh "$FINAL_INSPECTOR_OUTPUT_DIR" | cut -f1)
+        print_info "Inspector: $INSPECTOR_SIZE"
     fi
-    
+
     DASHBOARD_SIZE=$(du -sh "$FINAL_OUTPUT_DIR" | cut -f1)
-    INSPECTOR_SIZE=$(du -sh "$FINAL_INSPECTOR_OUTPUT_DIR" | cut -f1)
     print_info "Dashboard: $DASHBOARD_SIZE"
-    print_info "Inspector: $INSPECTOR_SIZE"
     
 else
     print_header "STEP 1: BUILD FRONTEND APPLICATIONS [SKIPPED]"
@@ -770,18 +767,22 @@ SERVEREOF
         exit 1
     fi
     
-    # Start Inspector server
-    print_step "Starting inspector server on port 6050..."
-    node spa-server.js 6050 "$FINAL_INSPECTOR_OUTPUT_DIR" > /dev/null 2>&1 &
-    INSPECTOR_PID=$!
-    echo $INSPECTOR_PID >> "$PIDS_FILE"
-    sleep 1
-    
-    if kill -0 $INSPECTOR_PID 2>/dev/null; then
-        print_success "Inspector server running (PID: $INSPECTOR_PID)"
+    # Start Inspector server (only if an inspector build exists)
+    if [ -d "$FINAL_INSPECTOR_OUTPUT_DIR" ] && [ "$(ls -A "$FINAL_INSPECTOR_OUTPUT_DIR" 2>/dev/null)" ]; then
+        print_step "Starting inspector server on port 6050..."
+        node spa-server.js 6050 "$FINAL_INSPECTOR_OUTPUT_DIR" > /dev/null 2>&1 &
+        INSPECTOR_PID=$!
+        echo $INSPECTOR_PID >> "$PIDS_FILE"
+        sleep 1
+
+        if kill -0 $INSPECTOR_PID 2>/dev/null; then
+            print_success "Inspector server running (PID: $INSPECTOR_PID)"
+        else
+            print_error "Failed to start inspector server"
+            exit 1
+        fi
     else
-        print_error "Failed to start inspector server"
-        exit 1
+        print_warning "No inspector build found - skipping inspector server"
     fi
     
 else
@@ -803,22 +804,17 @@ echo ""
 echo -e "${CYAN}Backend API Endpoints:${NC}"
 echo "  • Core API:          ${PROTOCOL}://${METORIAL_HOST}:4310"
 echo "  • MCP API:           ${PROTOCOL}://${METORIAL_HOST}:4311"
-echo "  • Marketplace:       ${PROTOCOL}://${METORIAL_HOST}:4312"
 echo "  • OAuth:             ${PROTOCOL}://${METORIAL_HOST}:4313"
 echo "  • Private API:       ${PROTOCOL}://${METORIAL_HOST}:4314"
 echo "  • Portals:           ${PROTOCOL}://${METORIAL_HOST}:4315"
 echo "  • Integrations API:  ${PROTOCOL}://${METORIAL_HOST}:4316"
-echo "  • ID API:            ${PROTOCOL}://${METORIAL_HOST}:4321"
-echo "  • MCP Engine:        ${PROTOCOL}://${METORIAL_HOST}:50050"
+echo "  • Files:             ${PROTOCOL}://${METORIAL_HOST}:4318"
 echo ""
 echo -e "${CYAN}Database Services:${NC}"
-echo "  • PostgreSQL:     localhost:35432 (user: postgres, pass: postgres)"
-echo "  • MongoDB:        localhost:32707 (user: mongo, pass: mongo)"
-echo "  • Redis:          localhost:36379"
-echo "  • Meilisearch:    localhost:37700"
-echo "  • OpenSearch:     localhost:9200 (user: admin, pass: admin)"
-echo "  • MinIO:          localhost:9000 (user: minio, pass: minio123)"
-echo "  • MinIO Console:  localhost:9001"
+echo "  • PostgreSQL:      localhost:35432 (user: postgres, pass: postgres)"
+echo "  • MongoDB:         localhost:32707 (user: mongo, pass: mongo)"
+echo "  • Redis:           localhost:36379"
+echo "  • Object Storage:  localhost:38080"
 echo ""
 echo -e "${CYAN}Management Commands:${NC}"
 echo "  • View logs:      $0 --logs"
