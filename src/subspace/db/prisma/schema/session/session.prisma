@@ -66,6 +66,7 @@ model Session {
   sessionUsageRecords               SessionUsageRecord[]
   protoGuardRuns                    ProtoGuardRun[]
   protoGuardAlerts                  ProtoGuardAlert[]
+  deploymentHealthChecks            DeploymentHealthCheck[]
   currentForEphemeralManagedSession EphemeralManagedSession?  @relation("EphemeralManagedSessionCurrentSession")
 
   @@index([createdAt])

@@ -1,0 +1,102 @@
+enum DeploymentHealthState {
+  unknown
+  operational
+  degraded
+  down
+  auth_expiring
+}
+
+enum DeploymentHealthProbeStatus {
+  ok
+  warning
+  failed
+  skipped
+}
+
+model DeploymentHealthCheck {
+  oid BigInt @id
+  id  String @unique
+
+  monitorOid BigInt
+  monitor    Monitor @relation(fields: [monitorOid], references: [oid], onDelete: Cascade)
+
+  deploymentOid BigInt
+  deployment    ProviderDeployment @relation(fields: [deploymentOid], references: [oid], onDelete: Cascade)
+
+  sessionOid BigInt?
+  session    Session? @relation(fields: [sessionOid], references: [oid], onDelete: SetNull)
+
+  state DeploymentHealthState
+
+  handshakeStatus DeploymentHealthProbeStatus
+  toolsStatus     DeploymentHealthProbeStatus
+  authStatus      DeploymentHealthProbeStatus
+
+  toolCount         Int?
+  schemaFingerprint String?
+  schemaChanged     Boolean @default(false)
+
+  authExpiresAt DateTime?
+
+  latencyMs Int?
+
+  errorCode    String?
+  errorMessage String?
+
+  tenantOid BigInt
+  tenant    Tenant @relation(fields: [tenantOid], references: [oid])
+
+  environmentOid BigInt
+  environment    Environment @relation(fields: [environmentOid], references: [oid], onDelete: Cascade)
+
+  solutionOid Int
+  solution    Solution @relation(fields: [solutionOid], references: [oid])
+
+  createdAt DateTime @default(now())
+
+  monitorAlerts       MonitorAlert[]
+  currentForStatuses  DeploymentHealthStatus[] @relation("lastCheck")
+
+  @@index([deploymentOid, createdAt])
+  @@index([monitorOid, createdAt])
+  @@index([state])
+  @@index([createdAt])
+}
+
+model DeploymentHealthStatus {
+  oid BigInt @id
+  id  String @unique
+
+  deploymentOid BigInt             @unique
+  deployment    ProviderDeployment @relation(fields: [deploymentOid], references: [oid], onDelete: Cascade)
+
+  monitorOid BigInt
+  monitor    Monitor @relation(fields: [monitorOid], references: [oid], onDelete: Cascade)
+
+  state      DeploymentHealthState @default(unknown)
+  stateSince DateTime              @default(now())
+
+  consecutiveFailures Int @default(0)
+
+  lastCheckOid BigInt?
+  lastCheck    DeploymentHealthCheck? @relation(fields: [lastCheckOid], references: [oid], onDelete: SetNull, name: "lastCheck")
+
+  lastCheckedAt         DateTime?
+  lastSchemaFingerprint String?
+
+  tenantOid BigInt
+  tenant    Tenant @relation(fields: [tenantOid], references: [oid])
+
+  environmentOid BigInt
+  environment    Environment @relation(fields: [environmentOid], references: [oid], onDelete: Cascade)
+
+  solutionOid Int
+  solution    Solution @relation(fields: [solutionOid], references: [oid])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@index([state])
+  @@index([lastCheckedAt])
+  @@index([tenantOid, environmentOid, solutionOid])
+}

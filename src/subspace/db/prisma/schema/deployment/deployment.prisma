@@ -71,6 +71,9 @@ model ProviderDeployment {
   callbacks                   Callback[]
   identityCredentials         IdentityCredential[]
   integrationProviderVersions IntegrationProviderVersion[]
+  monitors                    Monitor[]
+  deploymentHealthChecks      DeploymentHealthCheck[]
+  deploymentHealthStatus      DeploymentHealthStatus?
 
   @@index([createdAt])
   @@index([updatedAt])
