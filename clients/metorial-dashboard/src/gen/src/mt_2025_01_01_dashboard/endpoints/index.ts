@@ -35,6 +35,7 @@ export * from './dashboard_instance_custom-providers';
 export * from './dashboard_instance_custom-providers_code';
 export * from './dashboard_instance_custom-providers_commits';
 export * from './dashboard_instance_custom-providers_deployments';
+export * from './dashboard_instance_deployment-health';
 export * from './dashboard_instance_custom-providers_environments';
 export * from './dashboard_instance_custom-providers_versions';
 export * from './dashboard_instance_documents';
