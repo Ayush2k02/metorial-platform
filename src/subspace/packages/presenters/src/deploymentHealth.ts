@@ -24,9 +24,7 @@ export type DeploymentHealthCheckPresenterProps = DeploymentHealthCheck & {
   session: Session | null;
 };
 
-export let deploymentHealthCheckPresenter = (
-  check: DeploymentHealthCheckPresenterProps
-) => ({
+export let deploymentHealthCheckPresenter = (check: DeploymentHealthCheckPresenterProps) => ({
   object: 'monitor.deployment_health_check',
   id: check.id,
   monitorId: check.monitor.id,

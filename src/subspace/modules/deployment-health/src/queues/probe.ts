@@ -26,9 +26,7 @@ export let deploymentHealthProbeScanQueue = createQueue<{ cursor?: string }>({
 
 let deploymentHealthProbeScanQueueProcessor = deploymentHealthProbeScanQueue.process(
   async data => {
-    let cutoff = new Date(
-      Date.now() - DEPLOYMENT_HEALTH_PROBE_INTERVAL_MINUTES * 60 * 1000
-    );
+    let cutoff = new Date(Date.now() - DEPLOYMENT_HEALTH_PROBE_INTERVAL_MINUTES * 60 * 1000);
 
     let monitors = await db.monitor.findMany({
       where: {

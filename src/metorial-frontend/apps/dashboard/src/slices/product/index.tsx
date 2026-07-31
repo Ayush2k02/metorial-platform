@@ -622,6 +622,15 @@ let AuthLogsListLayout = dynamicPage(() =>
 let AlertsListLayout = dynamicPage(() =>
   import('./pages/(logs)/(alerts)/_layout').then(c => c.AlertsListLayout)
 );
+let HealthListLayout = dynamicPage(() =>
+  import('./pages/(logs)/(health)/_layout').then(c => c.HealthListLayout)
+);
+let HealthPage = dynamicPage(() =>
+  import('./pages/(logs)/(health)/health').then(c => c.HealthPage)
+);
+let HealthHistoryPage = dynamicPage(() =>
+  import('./pages/(logs)/(health)/history').then(c => c.HealthHistoryPage)
+);
 let AlertsPage = dynamicPage(() =>
   import('./pages/(logs)/(alerts)/alerts').then(c => c.AlertsPage)
 );
@@ -919,6 +928,20 @@ export let productTraceSlice = createSlice([
               {
                 path: '',
                 element: <MonitorsPage />
+              }
+            ]
+          },
+          {
+            path: 'health',
+            element: <HealthListLayout />,
+            children: [
+              {
+                path: '',
+                element: <HealthPage />
+              },
+              {
+                path: 'history',
+                element: <HealthHistoryPage />
               }
             ]
           },

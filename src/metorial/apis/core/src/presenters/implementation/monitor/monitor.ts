@@ -25,11 +25,7 @@ export let v1MonitorPresenter = Presenter.create(monitorType)
       id: v.string(),
       name: v.string(),
       description: v.nullable(v.string()),
-      target: v.enumOf([
-        'protoguard_filter',
-        'schema_change',
-        'deployment_health'
-      ] as const),
+      target: v.enumOf(['protoguard_filter', 'schema_change', 'deployment_health'] as const),
       status: v.enumOf(['active', 'inactive'] as const),
       owner: v.enumOf(['organization', 'system'] as const),
       proto_guard_filter_id: v.nullable(v.string()),

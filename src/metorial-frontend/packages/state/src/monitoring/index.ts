@@ -1,3 +1,4 @@
+export * from './loaders/deploymentHealth';
 export * from './loaders/monitorAlerts';
 export * from './loaders/monitors';
 export * from './loaders/protoGuardAlerts';

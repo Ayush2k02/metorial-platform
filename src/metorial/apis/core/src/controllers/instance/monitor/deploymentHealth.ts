@@ -66,8 +66,7 @@ export let deploymentHealthController = Controller.create(
     listChecks: instanceGroup
       .get(instancePath('deployment-health/checks', 'deploymentHealth.listChecks'), {
         name: 'List deployment health checks',
-        description:
-          'Returns a paginated list of recorded deployment health probe results.'
+        description: 'Returns a paginated list of recorded deployment health probe results.'
       })
       .use(checkAccess({ possibleScopes: ['instance.monitor:read'] }))
       .outputList(deploymentHealthCheckPresenter)

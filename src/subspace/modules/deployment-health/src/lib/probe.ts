@@ -127,14 +127,15 @@ export let runDeploymentHealthProbe = async (d: { monitorId: string }) => {
       provider: deployment.provider
     });
 
-    let pair = version?.specificationOid && deployment.currentVersion
-      ? await providerDeploymentConfigPairInternalService.useDeploymentConfigPair({
-          deployment,
-          config: deployment.defaultConfig,
-          authConfig: deployment.defaultAuthConfig,
-          version
-        })
-      : null;
+    let pair =
+      version?.specificationOid && deployment.currentVersion
+        ? await providerDeploymentConfigPairInternalService.useDeploymentConfigPair({
+            deployment,
+            config: deployment.defaultConfig,
+            authConfig: deployment.defaultAuthConfig,
+            version
+          })
+        : null;
 
     latencyMs = Date.now() - startedAt;
 

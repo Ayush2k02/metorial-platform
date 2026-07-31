@@ -187,18 +187,18 @@ describe('alert transitions', () => {
   it('raises on worsening transitions and resolves on recovery', async () => {
     let { shouldRaiseAlert, shouldResolveAlerts } = await import('./deploymentHealth');
 
-    expect(
-      shouldRaiseAlert({ previousState: 'operational', nextState: 'degraded' })
-    ).toBe(true);
+    expect(shouldRaiseAlert({ previousState: 'operational', nextState: 'degraded' })).toBe(
+      true
+    );
     expect(shouldRaiseAlert({ previousState: 'degraded', nextState: 'down' })).toBe(true);
     expect(shouldRaiseAlert({ previousState: 'unknown', nextState: 'auth_expiring' })).toBe(
       true
     );
     expect(shouldRaiseAlert({ previousState: 'down', nextState: 'down' })).toBe(false);
     expect(shouldRaiseAlert({ previousState: 'down', nextState: 'degraded' })).toBe(false);
-    expect(
-      shouldRaiseAlert({ previousState: 'operational', nextState: 'operational' })
-    ).toBe(false);
+    expect(shouldRaiseAlert({ previousState: 'operational', nextState: 'operational' })).toBe(
+      false
+    );
 
     expect(shouldResolveAlerts({ previousState: 'down', nextState: 'operational' })).toBe(
       true
@@ -206,9 +206,7 @@ describe('alert transitions', () => {
     expect(
       shouldResolveAlerts({ previousState: 'operational', nextState: 'operational' })
     ).toBe(false);
-    expect(shouldResolveAlerts({ previousState: 'degraded', nextState: 'down' })).toBe(
-      false
-    );
+    expect(shouldResolveAlerts({ previousState: 'degraded', nextState: 'down' })).toBe(false);
   });
 });
 

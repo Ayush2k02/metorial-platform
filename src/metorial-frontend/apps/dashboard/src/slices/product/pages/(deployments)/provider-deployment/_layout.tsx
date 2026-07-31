@@ -12,6 +12,7 @@ import { Button, LinkTabs } from '@metorial/ui';
 import { Link, Outlet, useLocation, useParams } from 'react-router-dom';
 import { OpenExplorerButton } from '../../../components/openExplorer';
 import { DeletedRecordCallout } from '../../../scenes/deletedRecordCallout';
+import { DeploymentHealthBadge } from '../../../scenes/monitoring/deploymentHealthBadge';
 
 export let ProviderDeploymentLayout = () => {
   let instance = useCurrentInstance();
@@ -60,6 +61,10 @@ export let ProviderDeploymentLayout = () => {
         ]}
         actions={
           <>
+            <DeploymentHealthBadge
+              deploymentId={deployment.data?.id ?? providerDeploymentId}
+            />
+
             <Link
               to={Paths.instance.provider(
                 organization.data,
