@@ -2,7 +2,7 @@ services:
   mongodb:
     image: mongo:latest
     ports:
-      - '32707:27017'
+      - '${MONGO_PORT:-32707}:27017'
     volumes:
       - mongodb_data:/data/db
     restart: unless-stopped
@@ -13,7 +13,7 @@ services:
   redis-db:
     image: redis:latest
     ports:
-      - '36379:6379'
+      - '${REDIS_PORT:-36379}:6379'
     volumes:
       - redis_data:/data
     restart: unless-stopped
@@ -27,7 +27,7 @@ services:
   postgres-db:
     image: postgres:17
     ports:
-      - '35432:5432'
+      - '${POSTGRES_PORT:-35432}:5432'
     volumes:
       - postgres_data:/var/lib/postgresql/data
     environment:
@@ -45,7 +45,7 @@ services:
   object-storage:
     image: ghcr.io/metorial/object-storage:latest
     ports:
-      - '38080:8080'
+      - '${OBJECT_STORAGE_PORT:-38080}:8080'
     volumes:
       - object_storage_data:/app/data
       - ./object-storage.config.toml:/app/config/config.toml:ro
@@ -81,16 +81,16 @@ services:
       - SIGNED_DOWNLOAD_URL_TOKEN_SECRET=${SECRET:-insecure-default-secret-change-me}
 
       # --- Public URLs ---
-      - API_URL=${PROTOCOL:-http}://${HOST:-localhost}:4310
+      - API_URL=${PROTOCOL:-http}://${HOST:-localhost}:${API_PORT:-4310}
       - FILES_URL=${PROTOCOL:-http}://${HOST:-localhost}:${FILES_PORT:-4318}
       - APP_URL=${PROTOCOL:-http}://${HOST:-localhost}:3300
-      - MCP_URL=${PROTOCOL:-http}://${HOST:-localhost}:4311
-      - PROVIDER_OAUTH_URL=${PROTOCOL:-http}://${HOST:-localhost}:4313
-      - PORTALS_URL=${PROTOCOL:-http}://${HOST:-localhost}:4315
-      - PORTAL_HOST_TEMPLATE=${PROTOCOL:-http}://${HOST:-localhost}:4315/{portalId}
+      - MCP_URL=${PROTOCOL:-http}://${HOST:-localhost}:${MCP_PORT:-4311}
+      - PROVIDER_OAUTH_URL=${PROTOCOL:-http}://${HOST:-localhost}:${OAUTH_PORT:-4313}
+      - PORTALS_URL=${PROTOCOL:-http}://${HOST:-localhost}:${PORTALS_PORT:-4315}
+      - PORTAL_HOST_TEMPLATE=${PROTOCOL:-http}://${HOST:-localhost}:${PORTALS_PORT:-4315}/{portalId}
       - PORTAL_REDIRECT_DOMAINS=${HOST:-localhost}
-      - PORTAL_API_PORT=4315
-      - INTEGRATIONS_API_URL=${PROTOCOL:-http}://${HOST:-localhost}:4316
+      - PORTAL_API_PORT=${PORTALS_PORT:-4315}
+      - INTEGRATIONS_API_URL=${PROTOCOL:-http}://${HOST:-localhost}:${INTEGRATIONS_PORT:-4316}
 
       # --- Email ---
       # SMTP settings are optional; without them, outgoing email is disabled.
@@ -130,18 +130,21 @@ services:
       - CARGO_CONTENT_PORT=52151
       - CARGO_HEALTH_PORT=12121
       - VOYAGER_URL=http://voyager:52060/metorial-voyager
-      - INTERNAL_MULTI_REGION_ENDPOINT=${PROTOCOL:-http}://${HOST:-localhost}:4310
-      - EXTERNAL_MULTI_REGION_ENDPOINT=${PROTOCOL:-http}://${HOST:-localhost}:4310
+      - INTERNAL_MULTI_REGION_ENDPOINT=${PROTOCOL:-http}://${HOST:-localhost}:${API_PORT:-4310}
+      - EXTERNAL_MULTI_REGION_ENDPOINT=${PROTOCOL:-http}://${HOST:-localhost}:${API_PORT:-4310}
     ports:
-      - '4310:4310' # API
-      - '4311:4311' # MCP
-      - '4313:4313' # OAuth
-      - '4314:4314' # Private API
-      - '4315:4315' # Portals
-      - '4316:4316' # Integrations API
+      - '${API_PORT:-4310}:4310' # API
+      - '${MCP_PORT:-4311}:4311' # MCP
+      - '${OAUTH_PORT:-4313}:4313' # OAuth
+      - '${PRIVATE_API_PORT:-4314}:4314' # Private API
+      - '${PORTALS_PORT:-4315}:4315' # Portals
+      - '${INTEGRATIONS_PORT:-4316}:4316' # Integrations API
       # 4318 is also the standard OTLP/HTTP port; override FILES_PORT if it
       # collides with an OpenTelemetry collector on your host.
       - '${FILES_PORT:-4318}:4318' # Files
+    networks:
+      - default
+      - fleet
     depends_on:
       postgres-db:
         condition: service_healthy
@@ -158,3 +161,14 @@ volumes:
   redis_data:
   postgres_data:
   object_storage_data:
+
+networks:
+  default: {}
+  # Shared with the optional docker-compose.fleet.yml so the API can reach
+  # subspace/shuttle by container name (SUBSPACE_URL, SUBSPACE_CONNECTION_URL
+  # above). Created here unconditionally (a plain bridge network costs
+  # nothing to have idle) so `docker compose up` alone still works with zero
+  # extra steps; docker-compose.fleet.yml attaches to it as external. See
+  # self-hosting.md.
+  fleet:
+    name: metorial-fleet
