@@ -64,7 +64,11 @@ docker compose up -d
 
 Every variable has a working localhost default; see `self-hosting/.env.example`
 for the ones you can override (`HOST`, `PROTOCOL`, `SECRET`, `FILES_PORT`,
-SMTP settings).
+SMTP settings). Every published port also has an env var override
+(`API_PORT`, `MCP_PORT`, `OAUTH_PORT`, `PRIVATE_API_PORT`, `PORTALS_PORT`,
+`INTEGRATIONS_PORT`, `POSTGRES_PORT`, `REDIS_PORT`, `MONGO_PORT`,
+`OBJECT_STORAGE_PORT`, `DASHBOARD_PORT`), defaulting to the values in the
+table below - useful for running a second isolated instance on one host.
 
 ### Ports
 
@@ -133,6 +137,33 @@ Provider notes:
   certificate, or a tunnel such as `cloudflared`/`ngrok`) and set the
   subspace `PUBLIC_SERVICE_URL` to that HTTPS origin so the generated
   redirect URI matches.
+
+### Running subspace + shuttle from source (optional)
+
+The redirect URI above only appears once a `Provider` record exists, which
+requires the subspace + shuttle sibling services actually running (they
+have no published images and must be built from source; see
+`self-hosting/docker-compose.fleet.yml` for the build commands and topology,
+and its header comment for exactly what is and isn't covered).
+
+Bring up the base stack first (it creates the `metorial-fleet` network the
+fleet file attaches to), then the fleet file:
+
+```bash
+cd self-hosting
+docker compose up -d
+docker compose -f docker-compose.fleet.yml up -d
+```
+
+**Current ceiling:** even with the fleet running, a fresh install has no
+`Provider` records and no in-product way to create one - the catalog path
+needs slates-hub + slates-registry synced from Metorial's external registry
+(not wired up here), and the one DIY path that doesn't need them ("Link
+Remote MCP Server") is blocked by a `custom-providers-enabled` feature flag
+that defaults to `false` with no override anywhere in this repository. See
+`self-hosting-evidence/SELF-HOSTING-NOTES.md` for the full investigation,
+including why container-type MCP servers additionally can't run at all
+(the Holopod execution engine has no source in this repository).
 
 ## Troubleshooting
 
