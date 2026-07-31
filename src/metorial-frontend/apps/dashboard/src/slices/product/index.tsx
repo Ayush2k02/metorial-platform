@@ -2023,18 +2023,18 @@ export let productHomeSlice = createSlice([
 
 export let deploySlice = createSlice([
   {
-    path: ':organizationId/:projectId/:instanceId/deploy',
+    path: ':instanceId/deploy',
     element: <DeployPage />
   },
   {
-    path: ':organizationId/:projectId/:instanceId/setup-provider',
+    path: ':instanceId/setup-provider',
     element: <SetupProviderPage />
   }
 ]);
 
 export let productSlice = createSlice([
   {
-    path: ':organizationId/:projectId/:instanceId',
+    path: ':instanceId',
 
     element: <ProjectPageLayout />,
 

@@ -18,15 +18,7 @@ export let indexSlice = createSlice([
     element: <OrganizationRedirect />
   },
   {
-    path: 'i/:organizationId',
-    element: <OrganizationRedirect />
-  },
-  {
     path: 'p/:organizationId/:projectId',
-    element: <ProjectRedirect />
-  },
-  {
-    path: 'i/:organizationId/:projectId',
     element: <ProjectRedirect />
   },
 
