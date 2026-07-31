@@ -34,6 +34,30 @@ export let reconcileDeploymentHealthMonitorsForTenant = async (tenantId: string)
         provider: deployment.provider
       });
     }
+
+    // Deployments that were archived, hard-deleted (SetNull leaves
+    // deploymentOid null), or turned ephemeral are no longer monitored:
+    // deactivate their monitors and prune their health statuses so they
+    // disappear from the Health page.
+    await db.monitor.updateMany({
+      where: {
+        tenantOid: tenant.oid,
+        target: 'deployment_health',
+        status: 'active',
+        OR: [
+          { deploymentOid: null },
+          { deployment: { OR: [{ status: { not: 'active' } }, { isEphemeral: true }] } }
+        ]
+      },
+      data: { status: 'inactive' }
+    });
+
+    await db.deploymentHealthStatus.deleteMany({
+      where: {
+        tenantOid: tenant.oid,
+        deployment: { OR: [{ status: { not: 'active' } }, { isEphemeral: true }] }
+      }
+    });
   } catch {
     throw new QueueRetryError();
   }

@@ -79,12 +79,17 @@ export let runDeploymentHealthProbe = async (d: { monitorId: string }) => {
   }
 
   let deployment = monitor.deployment;
-  if (!deployment) return;
 
-  if (deployment.status !== 'active' || deployment.isEphemeral) {
+  // A deployment that is archived, hard-deleted (SetNull leaves deploymentOid
+  // null), or ephemeral is no longer monitored: deactivate the monitor and
+  // prune its health status so it disappears from the Health page.
+  if (!deployment || deployment.status !== 'active' || deployment.isEphemeral) {
     await db.monitor.updateMany({
       where: { oid: monitor.oid },
       data: { status: 'inactive' }
+    });
+    await db.deploymentHealthStatus.deleteMany({
+      where: { monitorOid: monitor.oid }
     });
     return;
   }

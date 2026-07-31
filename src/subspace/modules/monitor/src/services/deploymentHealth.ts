@@ -330,6 +330,10 @@ class deploymentHealthInternalServiceImpl {
             tenantOid: d.tenant.oid,
             environmentOid: d.environment.oid,
             solutionOid: d.solution.oid,
+            // Non-active deployments are hidden from the Health page; their
+            // statuses are pruned by the reconcile loop, this filter covers
+            // the window until it runs.
+            deployment: { status: 'active' },
             AND: [
               d.ids ? { id: { in: d.ids } } : undefined!,
               deploymentOids ? { deploymentOid: { in: deploymentOids } } : undefined!,

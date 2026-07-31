@@ -6,9 +6,12 @@ let providerToolFindMany = vi.fn();
 let authImportFindFirst = vi.fn();
 let authErrorFindFirst = vi.fn();
 
+let statusDeleteMany = vi.fn();
+
 vi.mock('@metorial-subspace/db', () => ({
   db: {
     monitor: { findUnique: monitorFindUnique, updateMany: monitorUpdateMany },
+    deploymentHealthStatus: { deleteMany: statusDeleteMany },
     providerTool: { findMany: providerToolFindMany },
     providerAuthImport: { findFirst: authImportFindFirst },
     providerAuthConfigError: { findFirst: authErrorFindFirst }
@@ -148,6 +151,43 @@ describe('runDeploymentHealthProbe', () => {
     );
 
     expect(createSession).not.toHaveBeenCalled();
+    expect(recordProbeResult).not.toHaveBeenCalled();
+  });
+
+  it('deactivates the monitor and prunes the status for an archived deployment', async () => {
+    let { runDeploymentHealthProbe } = await import('./probe');
+
+    monitorFindUnique.mockResolvedValue(makeMonitor({ status: 'archived' }));
+
+    await runDeploymentHealthProbe({ monitorId: 'mon_1' });
+
+    expect(monitorUpdateMany).toHaveBeenCalledWith({
+      where: { oid: BigInt(1) },
+      data: { status: 'inactive' }
+    });
+    expect(statusDeleteMany).toHaveBeenCalledWith({
+      where: { monitorOid: BigInt(1) }
+    });
+    expect(createSession).not.toHaveBeenCalled();
+    expect(recordProbeResult).not.toHaveBeenCalled();
+  });
+
+  it('deactivates the monitor when its deployment was hard-deleted', async () => {
+    let { runDeploymentHealthProbe } = await import('./probe');
+
+    let monitor = makeMonitor();
+    monitor.deployment = null;
+    monitorFindUnique.mockResolvedValue(monitor);
+
+    await runDeploymentHealthProbe({ monitorId: 'mon_1' });
+
+    expect(monitorUpdateMany).toHaveBeenCalledWith({
+      where: { oid: BigInt(1) },
+      data: { status: 'inactive' }
+    });
+    expect(statusDeleteMany).toHaveBeenCalledWith({
+      where: { monitorOid: BigInt(1) }
+    });
     expect(recordProbeResult).not.toHaveBeenCalled();
   });
 
