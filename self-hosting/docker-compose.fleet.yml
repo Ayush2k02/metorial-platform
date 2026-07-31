@@ -1,0 +1,286 @@
+# Optional extension of docker-compose.yml that runs subspace (controller,
+# worker, public) and shuttle from source, so provider OAuth ("Connect ->
+# Auth Credentials") and the "Link Remote MCP Server" custom-provider flow
+# work end to end. None of these services have published container images
+# (every workflow that builds them sets `push: false`), so this file expects
+# them to already be built locally, e.g.:
+#
+#   docker build -t metorial-subspace-controller:local -f ../src/subspace/apps/controller/Dockerfile ..
+#   docker build -t metorial-subspace-worker:local     -f ../src/subspace/apps/worker/Dockerfile ..
+#   docker build -t metorial-subspace-public:local     -f ../src/subspace/apps/public/Dockerfile ..
+#   docker build -t metorial-shuttle:local             -f ../src/shuttle/service/Dockerfile ..
+#   docker build -t metorial-voyager:local             -f ../src/voyager/service/Dockerfile ..
+#
+# (build context is the repo root, not this directory)
+#
+# Bring up docker-compose.yml FIRST (it creates the shared "metorial-fleet"
+# network), then this file:
+#
+#   docker compose up -d
+#   docker compose -f docker-compose.fleet.yml up -d
+#
+# Voyager is included even though it's not otherwise in scope for the
+# OAuth/remote-MCP-server proof this file exists for: subspace's own search
+# module (src/subspace/modules/search/src/index.ts) does a blocking
+# top-level `await` on a Voyager source-creation RPC that never resolves
+# without a live Voyager, so subspace-controller/worker/public never bind
+# their HTTP listeners without it - this is a hard dependency, not a lazy
+# one. FunctionBay/Origin/Slates connection attempts, by contrast, are
+# fire-and-forget background retries that don't block readiness (confirmed
+# by reading their source and by empirical container logs), which is why
+# they're safe to leave as inert placeholder hostnames below.
+#
+# What this does NOT include: slates-hub/slates-registry (the provider
+# catalog), forge/function-bay/signal/nebula/ares/origin. Those are also
+# unpublished-image services; subspace and shuttle only validate that their
+# URLs are *set*, not that they're reachable, so this file points them at
+# inert hostnames. Catalog browsing, function-type servers, and anything
+# else routed through those services will not work - only the
+# provider-auth-credentials flow and the custom "remote" MCP server flow
+# (subspace + shuttle + voyager) are exercised here. See self-hosting.md.
+#
+# Container-type MCP servers (npx/docker-packaged servers) additionally need
+# "holopod", the sandboxed execution engine shuttle calls over
+# HOLOPOD_HTTP_ENDPOINT. Holopod has no source, Dockerfile, or CI workflow
+# anywhere in this repository; HOLOPOD_HTTP_ENDPOINT below points at a
+# deliberately unreachable host so that ceiling is visible in logs rather
+# than silently absent.
+
+services:
+  postgres:
+    image: postgres:17
+    container_name: fm-liveproof-postgres
+    volumes:
+      - fleet_postgres_data:/var/lib/postgresql/data
+      - ./init-fleet-db.sh:/docker-entrypoint-initdb.d/init-fleet-db.sh
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    restart: unless-stopped
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres']
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    networks: [fleet]
+
+  redis:
+    image: redis:7-alpine
+    container_name: fm-liveproof-redis
+    restart: unless-stopped
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    networks: [fleet]
+
+  nats:
+    image: nats
+    container_name: fm-liveproof-nats
+    command: '--cluster_name NATS --cluster nats://0.0.0.0:6222 --http_port 8222'
+    restart: unless-stopped
+    networks: [fleet]
+
+  object-storage:
+    image: ghcr.io/metorial/object-storage:latest
+    container_name: fm-liveproof-object-storage
+    restart: unless-stopped
+    environment:
+      RUST_LOG: info
+      OBJECT_STORE__SERVER__HOST: 0.0.0.0
+      OBJECT_STORE__SERVER__PORT: 52010
+      OBJECT_STORE__BACKEND__TYPE: local
+      OBJECT_STORE__BACKEND__ROOT_PATH: /app/data
+      OBJECT_STORE__BACKEND__REGION: us-east-1
+      OBJECT_STORE__BACKEND__PHYSICAL_BUCKET: fleet-local
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_REGION: us-east-1
+    volumes:
+      - fleet_object_storage_data:/app/data
+    healthcheck:
+      test: ['CMD-SHELL', 'curl -f http://localhost:52010/health || exit 1']
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 5s
+    networks: [fleet]
+
+  voyager:
+    image: ${VOYAGER_IMAGE:-metorial-voyager:local}
+    container_name: fm-liveproof-voyager
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/voyager
+      SEARCH_DATABASE_URL: postgresql://postgres:postgres@postgres:5432/voyager-search
+      REDIS_URL: redis://redis:6379/0
+    healthcheck:
+      # Voyager's own image ships a HEALTHCHECK that also probes :12121, but
+      # nothing in this service listens there - only :52060/ping is real.
+      test: ['CMD-SHELL', 'curl -sf http://localhost:52060/ping || exit 1']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 15s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      fleet:
+        aliases: [voyager]
+
+  subspace-controller:
+    image: ${SUBSPACE_CONTROLLER_IMAGE:-metorial-subspace-controller:local}
+    container_name: fm-liveproof-subspace-controller
+    restart: unless-stopped
+    ports:
+      - '52070:52070'
+      - '52072:52072'
+    environment: &subspace-env
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/subspace
+      REDIS_URL: redis://redis:6379/0
+      NATS_URL: nats://nats:4222
+      METORIAL_ENV: production
+      OTEL_ENABLED: 'false'
+      ENCRYPTION_KEY: ${SECRET:-insecure-default-secret-change-me}
+      PUBLIC_SERVICE_URL: ${PROTOCOL:-http}://${HOST:-localhost}:52071
+      OBJECT_STORAGE_URL: http://object-storage:52010
+      MESSAGE_BUCKET_NAME: messages
+      SHUTTLE_URL: http://shuttle:52080/metorial-shuttle
+      SHUTTLE_LIVE_URL: http://shuttle:52080
+      SHUTTLE_PUBLIC_URL: ${PROTOCOL:-http}://${HOST:-localhost}:52081
+      # Catalog/search/signal/function/origin sibling services are not part
+      # of this compose file (unpublished images, out of scope for the
+      # OAuth + remote-server proof). These hostnames intentionally do not
+      # resolve to anything; subspace only validates they're set at boot.
+      SLATES_HUB_URL: http://slates-hub:52046/slates-hub
+      SLATES_HUB_PUBLIC_URL: http://slates-hub:52045
+      VOYAGER_URL: http://voyager:52060/metorial-voyager
+      SIGNAL_API_URL: http://signal:52050/metorial-signal
+      ORIGIN_URL: http://origin:52090/metorial-origin
+      FUNCTION_BAY_API_URL: http://function-bay:52030/metorial-function-bay
+    healthcheck:
+      test:
+        [
+          'CMD-SHELL',
+          "bun -e \"fetch('http://localhost:52070/ping').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 15s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      object-storage:
+        condition: service_healthy
+      nats:
+        condition: service_started
+      voyager:
+        condition: service_healthy
+    networks:
+      fleet:
+        aliases: [subspace]
+
+  subspace-worker:
+    image: ${SUBSPACE_WORKER_IMAGE:-metorial-subspace-worker:local}
+    container_name: fm-liveproof-subspace-worker
+    restart: unless-stopped
+    environment: *subspace-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      object-storage:
+        condition: service_healthy
+      nats:
+        condition: service_started
+      subspace-controller:
+        condition: service_healthy
+    networks: [fleet]
+
+  subspace-public:
+    image: ${SUBSPACE_PUBLIC_IMAGE:-metorial-subspace-public:local}
+    container_name: fm-liveproof-subspace-public
+    restart: unless-stopped
+    ports:
+      - '52071:52071'
+    environment: *subspace-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      object-storage:
+        condition: service_healthy
+      nats:
+        condition: service_started
+      subspace-controller:
+        condition: service_healthy
+    networks: [fleet]
+
+  shuttle:
+    image: ${SHUTTLE_IMAGE:-metorial-shuttle:local}
+    container_name: fm-liveproof-shuttle
+    restart: unless-stopped
+    ports:
+      - '52080:52080'
+      - '52081:52081'
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/shuttle
+      REDIS_URL: redis://redis:6379/0
+      ENCRYPTION_KEY: ${SECRET:-insecure-default-secret-change-me}
+      PROVIDER_OAUTH_URL: ${PROTOCOL:-http}://${HOST:-localhost}:52081
+      OBJECT_STORAGE_URL: http://object-storage:52010
+      LOGS_BUCKET_NAME: shuttle-logs
+      # Container-type ("docker"/npx-packaged) MCP servers run through
+      # holopod, a sandboxed execution engine with no source, Dockerfile, or
+      # CI workflow anywhere in this repository - not something buildable
+      # from this checkout. This deliberately-unreachable placeholder makes
+      # that ceiling show up as a clear connection error in shuttle's logs
+      # the moment a container-type server is attempted, instead of being
+      # silently absent. Remote-type (SSE/streamable-HTTP) MCP servers do
+      # not go through holopod at all - see self-hosting-evidence/.
+      HOLOPOD_HTTP_ENDPOINT: http://holopod.invalid:3000
+      FUNCTION_BAY_API_URL: http://function-bay:52030/metorial-function-bay
+      FUNCTION_BAY_TENANT_IDENTIFIER: dev-tenant
+      FUNCTION_BAY_DEFAULT_MEMORY_MB: '512'
+      FUNCTION_BAY_DEFAULT_TIMEOUT_SECONDS: '15'
+      NEBULA_API_URL: http://nebula:52170/metorial-nebula
+      NEBULA_CONSUMER_IDENTIFIER: fleet-placeholder
+      NEBULA_CONSUMER_TOKEN: fleet-placeholder
+      SHUTTLE_DELEGATE_SECRETS_TO_NEBULA: 'false'
+    healthcheck:
+      test:
+        [
+          'CMD-SHELL',
+          "bun -e \"fetch('http://localhost:52080/').then(()=>process.exit(0)).catch(()=>process.exit(1))\""
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 15s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      object-storage:
+        condition: service_healthy
+    networks: [fleet]
+
+volumes:
+  fleet_postgres_data:
+  fleet_object_storage_data:
+
+networks:
+  fleet:
+    name: metorial-fleet
+    external: true
