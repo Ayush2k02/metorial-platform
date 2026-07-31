@@ -94,6 +94,11 @@ services:
 
   api:
     image: ghcr.io/metorial/metorial-api:dev
+    volumes:
+      # Prisma 7 requires a prisma.config.ts with the datasource URL for CLI
+      # commands (used by the image's migrate step). Mounted here so images
+      # built before deployment/skeleton shipped one keep working.
+      - ../deployment/skeleton/prisma.config.ts:/app/prisma.config.ts:ro
     environment:
       - EMAIL_HOST=${EMAIL_HOST}
       - EMAIL_PORT=${EMAIL_PORT}
