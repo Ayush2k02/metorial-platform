@@ -54,8 +54,8 @@ model DeploymentHealthCheck {
 
   createdAt DateTime @default(now())
 
-  monitorAlerts       MonitorAlert[]
-  currentForStatuses  DeploymentHealthStatus[] @relation("lastCheck")
+  monitorAlerts      MonitorAlert[]
+  currentForStatuses DeploymentHealthStatus[] @relation("lastCheck")
 
   @@index([deploymentOid, createdAt])
   @@index([monitorOid, createdAt])
