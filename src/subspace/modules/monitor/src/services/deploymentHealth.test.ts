@@ -8,12 +8,15 @@ let alertFindMany = vi.fn();
 let alertUpdateMany = vi.fn();
 let alertEventCreate = vi.fn();
 let alertEventCreateMany = vi.fn();
+let monitorFindMany = vi.fn();
 let monitorUpdateMany = vi.fn();
+let statusDeleteMany = vi.fn();
 
 let txDb = {
   deploymentHealthStatus: {
     findUnique: statusFindUnique,
-    upsert: statusUpsert
+    upsert: statusUpsert,
+    deleteMany: statusDeleteMany
   },
   deploymentHealthCheck: {
     create: checkCreate
@@ -28,6 +31,7 @@ let txDb = {
     createMany: alertEventCreateMany
   },
   monitor: {
+    findMany: monitorFindMany,
     updateMany: monitorUpdateMany
   }
 };
@@ -379,6 +383,71 @@ describe('deploymentHealthInternalService.recordProbeResult', () => {
     expect(checkCreate).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({ schemaChanged: true })
+      })
+    );
+  });
+});
+
+describe('deploymentHealthInternalService.deactivateDeploymentHealthMonitors', () => {
+  beforeEach(() => {
+    vi.resetModules();
+    for (let mock of [
+      monitorFindMany,
+      monitorUpdateMany,
+      statusDeleteMany,
+      alertFindMany,
+      alertUpdateMany,
+      alertEventCreateMany
+    ]) {
+      mock.mockReset();
+    }
+
+    monitorFindMany.mockResolvedValue([]);
+    monitorUpdateMany.mockResolvedValue({ count: 0 });
+    statusDeleteMany.mockResolvedValue({ count: 0 });
+    alertFindMany.mockResolvedValue([]);
+    alertUpdateMany.mockResolvedValue({ count: 0 });
+    alertEventCreateMany.mockResolvedValue({ count: 0 });
+  });
+
+  it('does nothing when no active monitors match', async () => {
+    let { deploymentHealthInternalService } = await import('./deploymentHealth');
+
+    await deploymentHealthInternalService.deactivateDeploymentHealthMonitors({
+      where: { oid: BigInt(1) }
+    });
+
+    expect(monitorUpdateMany).not.toHaveBeenCalled();
+    expect(statusDeleteMany).not.toHaveBeenCalled();
+    expect(alertUpdateMany).not.toHaveBeenCalled();
+  });
+
+  it('deactivates monitors, prunes statuses, and resolves pending alerts', async () => {
+    monitorFindMany.mockResolvedValue([{ oid: BigInt(1) }, { oid: BigInt(2) }]);
+    alertFindMany.mockResolvedValue([{ oid: BigInt(11) }, { oid: BigInt(12) }]);
+
+    let { deploymentHealthInternalService } = await import('./deploymentHealth');
+
+    await deploymentHealthInternalService.deactivateDeploymentHealthMonitors({
+      where: { tenantOid: BigInt(5) }
+    });
+
+    expect(monitorUpdateMany).toHaveBeenCalledWith({
+      where: { oid: { in: [BigInt(1), BigInt(2)] } },
+      data: { status: 'inactive' }
+    });
+    expect(statusDeleteMany).toHaveBeenCalledWith({
+      where: { monitorOid: { in: [BigInt(1), BigInt(2)] } }
+    });
+    expect(alertUpdateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { oid: { in: [BigInt(11), BigInt(12)] } },
+        data: expect.objectContaining({ status: 'resolved' })
+      })
+    );
+    expect(alertEventCreateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.arrayContaining([expect.objectContaining({ type: 'resolved' })])
       })
     );
   });

@@ -1,7 +1,10 @@
 import { createCron } from '@lowerdeck/cron';
 import { combineQueueProcessors, createQueue, QueueRetryError } from '@lowerdeck/queue';
 import { db } from '@metorial-subspace/db';
-import { monitorInternalService } from '@metorial-subspace/module-monitor';
+import {
+  deploymentHealthInternalService,
+  monitorInternalService
+} from '@metorial-subspace/module-monitor';
 import { env } from '../env';
 
 export let reconcileDeploymentHealthMonitorsForTenant = async (tenantId: string) => {
@@ -37,25 +40,16 @@ export let reconcileDeploymentHealthMonitorsForTenant = async (tenantId: string)
 
     // Deployments that were archived, hard-deleted (SetNull leaves
     // deploymentOid null), or turned ephemeral are no longer monitored:
-    // deactivate their monitors and prune their health statuses so they
-    // disappear from the Health page.
-    await db.monitor.updateMany({
+    // deactivate their monitors, prune their health statuses, and resolve any
+    // pending alerts so they disappear from the Health page without leaving
+    // dangling alerts.
+    await deploymentHealthInternalService.deactivateDeploymentHealthMonitors({
       where: {
         tenantOid: tenant.oid,
-        target: 'deployment_health',
-        status: 'active',
         OR: [
           { deploymentOid: null },
           { deployment: { OR: [{ status: { not: 'active' } }, { isEphemeral: true }] } }
         ]
-      },
-      data: { status: 'inactive' }
-    });
-
-    await db.deploymentHealthStatus.deleteMany({
-      where: {
-        tenantOid: tenant.oid,
-        deployment: { OR: [{ status: { not: 'active' } }, { isEphemeral: true }] }
       }
     });
   } catch {

@@ -19,9 +19,10 @@ vi.mock('@metorial-subspace/db', () => ({
 }));
 
 let recordProbeResult = vi.fn();
+let deactivateDeploymentHealthMonitors = vi.fn();
 
 vi.mock('@metorial-subspace/module-monitor', () => ({
-  deploymentHealthInternalService: { recordProbeResult }
+  deploymentHealthInternalService: { recordProbeResult, deactivateDeploymentHealthMonitors }
 }));
 
 let getCurrentVersionOptional = vi.fn();
@@ -154,19 +155,15 @@ describe('runDeploymentHealthProbe', () => {
     expect(recordProbeResult).not.toHaveBeenCalled();
   });
 
-  it('deactivates the monitor and prunes the status for an archived deployment', async () => {
+  it('deactivates the monitor and resolves alerts for an archived deployment', async () => {
     let { runDeploymentHealthProbe } = await import('./probe');
 
     monitorFindUnique.mockResolvedValue(makeMonitor({ status: 'archived' }));
 
     await runDeploymentHealthProbe({ monitorId: 'mon_1' });
 
-    expect(monitorUpdateMany).toHaveBeenCalledWith({
-      where: { oid: BigInt(1) },
-      data: { status: 'inactive' }
-    });
-    expect(statusDeleteMany).toHaveBeenCalledWith({
-      where: { monitorOid: BigInt(1) }
+    expect(deactivateDeploymentHealthMonitors).toHaveBeenCalledWith({
+      where: { oid: BigInt(1) }
     });
     expect(createSession).not.toHaveBeenCalled();
     expect(recordProbeResult).not.toHaveBeenCalled();
@@ -181,12 +178,8 @@ describe('runDeploymentHealthProbe', () => {
 
     await runDeploymentHealthProbe({ monitorId: 'mon_1' });
 
-    expect(monitorUpdateMany).toHaveBeenCalledWith({
-      where: { oid: BigInt(1) },
-      data: { status: 'inactive' }
-    });
-    expect(statusDeleteMany).toHaveBeenCalledWith({
-      where: { monitorOid: BigInt(1) }
+    expect(deactivateDeploymentHealthMonitors).toHaveBeenCalledWith({
+      where: { oid: BigInt(1) }
     });
     expect(recordProbeResult).not.toHaveBeenCalled();
   });

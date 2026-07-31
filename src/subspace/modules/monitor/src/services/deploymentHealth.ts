@@ -131,6 +131,39 @@ export let shouldResolveAlerts = (d: {
   nextState: DeploymentHealthState;
 }) => d.nextState === 'operational' && stateRank[d.previousState] > 0;
 
+let resolvePendingDeploymentHealthAlerts = async (d: {
+  db: TransactionDB;
+  monitorOids: bigint[];
+  timestamp: Date;
+}) => {
+  if (!d.monitorOids.length) return;
+
+  let pendingAlerts = await d.db.monitorAlert.findMany({
+    where: {
+      monitorOid: { in: d.monitorOids },
+      status: 'pending',
+      deploymentHealthCheckOid: { not: null }
+    },
+    select: { oid: true }
+  });
+
+  if (!pendingAlerts.length) return;
+
+  await d.db.monitorAlert.updateMany({
+    where: { oid: { in: pendingAlerts.map(alert => alert.oid) } },
+    data: { status: 'resolved', resolvedAt: d.timestamp }
+  });
+
+  await d.db.monitorAlertEvent.createMany({
+    data: pendingAlerts.map(alert => ({
+      ...getId('monitorAlertEvent'),
+      type: 'resolved' as const,
+      monitorAlertOid: alert.oid,
+      createdAt: d.timestamp
+    }))
+  });
+};
+
 let updateMonitorAlertWindow = async (d: {
   db: TransactionDB;
   monitorOid: bigint;
@@ -267,30 +300,11 @@ class deploymentHealthInternalServiceImpl {
       }
 
       if (shouldResolveAlerts({ previousState: previous.state, nextState: next.state })) {
-        let pendingAlerts = await tx.monitorAlert.findMany({
-          where: {
-            monitorOid: d.monitor.oid,
-            status: 'pending',
-            deploymentHealthCheckOid: { not: null }
-          },
-          select: { oid: true }
+        await resolvePendingDeploymentHealthAlerts({
+          db: tx,
+          monitorOids: [d.monitor.oid],
+          timestamp
         });
-
-        if (pendingAlerts.length) {
-          await tx.monitorAlert.updateMany({
-            where: { oid: { in: pendingAlerts.map(alert => alert.oid) } },
-            data: { status: 'resolved', resolvedAt: timestamp }
-          });
-
-          await tx.monitorAlertEvent.createMany({
-            data: pendingAlerts.map(alert => ({
-              ...getId('monitorAlertEvent'),
-              type: 'resolved' as const,
-              monitorAlertOid: alert.oid,
-              createdAt: timestamp
-            }))
-          });
-        }
       }
 
       return {
@@ -299,6 +313,34 @@ class deploymentHealthInternalServiceImpl {
         state: next.state,
         stateChanged
       };
+    });
+  }
+
+  async deactivateDeploymentHealthMonitors(d: {
+    where: Prisma.MonitorWhereInput;
+    timestamp?: Date;
+  }) {
+    let timestamp = d.timestamp ?? new Date();
+
+    return await withTransaction(async tx => {
+      let monitors = await tx.monitor.findMany({
+        where: { ...d.where, target: 'deployment_health', status: 'active' },
+        select: { oid: true }
+      });
+      if (!monitors.length) return;
+
+      let monitorOids = monitors.map(monitor => monitor.oid);
+
+      await tx.monitor.updateMany({
+        where: { oid: { in: monitorOids } },
+        data: { status: 'inactive' }
+      });
+
+      await tx.deploymentHealthStatus.deleteMany({
+        where: { monitorOid: { in: monitorOids } }
+      });
+
+      await resolvePendingDeploymentHealthAlerts({ db: tx, monitorOids, timestamp });
     });
   }
 
