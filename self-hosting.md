@@ -13,13 +13,13 @@ Compose. It reflects what the `self-hosting/` stack actually ships today.
 
 The compose file at `self-hosting/docker-compose.yml` starts:
 
-| Service | Image | Purpose |
-| --- | --- | --- |
-| `api` | `ghcr.io/metorial/metorial-api:dev` | Core API, MCP API, portals, file API |
-| `postgres-db` | `postgres:17` | Primary database |
-| `redis-db` | `redis:latest` | Queues, caching, rate limiting |
-| `mongodb` | `mongo:latest` | Usage data |
-| `object-storage` | `ghcr.io/metorial/object-storage:latest` | File/object storage |
+| Service          | Image                                    | Purpose                              |
+| ---------------- | ---------------------------------------- | ------------------------------------ |
+| `api`            | `ghcr.io/metorial/metorial-api:dev`      | Core API, MCP API, portals, file API |
+| `postgres-db`    | `postgres:17`                            | Primary database                     |
+| `redis-db`       | `redis:latest`                           | Queues, caching, rate limiting       |
+| `mongodb`        | `mongo:latest`                           | Usage data                           |
+| `object-storage` | `ghcr.io/metorial/object-storage:latest` | File/object storage                  |
 
 The dashboard frontend is built from this repository and served locally by
 `self-hosting/run.sh`.
@@ -68,14 +68,17 @@ SMTP settings).
 
 ### Ports
 
-| Port | Service |
-| --- | --- |
-| 3300 | Dashboard frontend |
-| 4310 | Core API |
-| 4311 | MCP API |
-| 4315 | Portals API |
-| 4318 | File contents (override with `FILES_PORT` if an OTLP collector uses it) |
-| 35432 / 36379 / 32707 / 38080 | postgres / redis / mongo / object storage |
+| Port                          | Service                                                                 |
+| ----------------------------- | ----------------------------------------------------------------------- |
+| 3300                          | Dashboard frontend                                                      |
+| 4310                          | Core API                                                                |
+| 4311                          | MCP API                                                                 |
+| 4313                          | OAuth                                                                   |
+| 4314                          | Private API                                                             |
+| 4315                          | Portals API                                                             |
+| 4316                          | Integrations API                                                        |
+| 4318                          | File contents (override with `FILES_PORT` if an OTLP collector uses it) |
+| 35432 / 36379 / 32707 / 38080 | postgres / redis / mongo / object storage                               |
 
 ### Management
 
@@ -113,8 +116,8 @@ Metorial's hosted infrastructure:
 Operator checklist for, e.g., GitHub or Slack:
 
 1. Create an OAuth app in the provider's developer console
-   (GitHub: *Settings → Developer settings → OAuth Apps*;
-   Slack: *api.slack.com/apps → Create New App → OAuth & Permissions*).
+   (GitHub: _Settings → Developer settings → OAuth Apps_;
+   Slack: _api.slack.com/apps → Create New App → OAuth & Permissions_).
 2. In the Metorial dashboard, open the provider's Auth Credentials dialog and
    copy the displayed redirect URI into the OAuth app's redirect/callback URL
    settings.

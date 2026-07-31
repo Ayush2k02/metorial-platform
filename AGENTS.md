@@ -7,7 +7,7 @@ This file is the project's committed home for project-intrinsic agent knowledge:
 ## Self-hosting / local boot
 
 - `self-hosting.md` is the authoritative boot guide; `self-hosting/docker-compose.yml` + `run.sh` are the stack. Only the API has a published image (`ghcr.io/metorial/metorial-api:dev`); every sibling service workflow in `.github/workflows/` has `push: false`, so subspace/shuttle/slates/relay/etc. must be built from source if needed.
-- The api monolith validates ~30 env vars at import time (each module's `env.ts` via `@lowerdeck/env`); it only *contacts* sibling services lazily per feature, so placeholder URLs are enough to boot to a logged-in dashboard.
+- The api monolith validates ~30 env vars at import time (each module's `env.ts` via `@lowerdeck/env`); it only _contacts_ sibling services lazily per feature, so placeholder URLs are enough to boot to a logged-in dashboard.
 - The dev-tools env matrix in `scripts/dev-tools/src/env/` (backend.ts, services.ts) is the source of truth for what every service expects.
 - Auth is in-process for OSS: `/_/auth/signup|login` (email+password, cookie `metorial_oss_session_secret`); no Ares needed for dashboard login.
 
