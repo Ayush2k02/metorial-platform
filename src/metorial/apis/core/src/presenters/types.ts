@@ -167,6 +167,8 @@ import {
   SubspaceIntegrationProvider,
   SubspaceIntegrationSetupSession,
   SubspaceMagicMcpServerProvider,
+  SubspaceDeploymentHealthCheck,
+  SubspaceDeploymentHealthStatus,
   SubspaceMonitor,
   SubspaceMonitorAlert,
   SubspaceNetwork,
@@ -1737,6 +1739,14 @@ export let providerSpecificationChangeNotificationType = PresentableType.create<
 export let monitorType = PresentableType.create<{
   monitor: SubspaceMonitor;
 }>()('monitor');
+
+export let deploymentHealthStatusType = PresentableType.create<{
+  status: SubspaceDeploymentHealthStatus;
+}>()('monitor.deployment_health_status');
+
+export let deploymentHealthCheckType = PresentableType.create<{
+  check: SubspaceDeploymentHealthCheck;
+}>()('monitor.deployment_health_check');
 
 export let monitorAlertType = PresentableType.create<{
   alert: SubspaceMonitorAlert;

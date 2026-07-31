@@ -1,3 +1,4 @@
+import { Paginator } from '@lowerdeck/pagination';
 import { Service } from '@lowerdeck/service';
 import {
   db,
@@ -6,9 +7,37 @@ import {
   type DeploymentHealthProbeStatus,
   type DeploymentHealthState,
   type Monitor,
+  type Prisma,
   type ProviderDeployment,
   type TransactionDB
 } from '@metorial-subspace/db';
+import {
+  normalizeDateFilter,
+  resolveMonitorOids,
+  resolveProviderDeploymentOids,
+  type DateFilter,
+  type Scope
+} from './_shared';
+
+export let deploymentHealthStatusInclude = {
+  deployment: { include: { provider: true } },
+  monitor: true,
+  lastCheck: { include: { session: true } }
+} as const;
+
+export type DeploymentHealthStatusWithRelations = Prisma.DeploymentHealthStatusGetPayload<{
+  include: typeof deploymentHealthStatusInclude;
+}>;
+
+export let deploymentHealthCheckInclude = {
+  deployment: { include: { provider: true } },
+  monitor: true,
+  session: true
+} as const;
+
+export type DeploymentHealthCheckWithRelations = Prisma.DeploymentHealthCheckGetPayload<{
+  include: typeof deploymentHealthCheckInclude;
+}>;
 
 // A single failed probe only degrades a deployment; it takes this many
 // consecutive failures before we declare it down, so one transient backend
@@ -278,6 +307,76 @@ class deploymentHealthInternalServiceImpl {
       where: { deploymentOid: d.deployment.oid },
       include: { lastCheck: true }
     });
+  }
+
+  async listDeploymentHealthStatuses(
+    d: Scope & {
+      ids?: string[];
+      deploymentIds?: string[];
+      monitorIds?: string[];
+      states?: DeploymentHealthState[];
+    }
+  ) {
+    let [deploymentOids, monitorOids] = await Promise.all([
+      resolveProviderDeploymentOids(d.deploymentIds, d),
+      resolveMonitorOids(d.monitorIds, d)
+    ]);
+
+    return Paginator.create<DeploymentHealthStatusWithRelations>(({ prisma }) =>
+      prisma(async opts => {
+        return await db.deploymentHealthStatus.findMany({
+          ...opts,
+          where: {
+            tenantOid: d.tenant.oid,
+            environmentOid: d.environment.oid,
+            solutionOid: d.solution.oid,
+            AND: [
+              d.ids ? { id: { in: d.ids } } : undefined!,
+              deploymentOids ? { deploymentOid: { in: deploymentOids } } : undefined!,
+              monitorOids ? { monitorOid: { in: monitorOids } } : undefined!,
+              d.states ? { state: { in: d.states } } : undefined!
+            ].filter(Boolean)
+          },
+          include: deploymentHealthStatusInclude
+        });
+      })
+    );
+  }
+
+  async listDeploymentHealthChecks(
+    d: Scope & {
+      ids?: string[];
+      deploymentIds?: string[];
+      monitorIds?: string[];
+      states?: DeploymentHealthState[];
+      createdAt?: DateFilter;
+    }
+  ) {
+    let [deploymentOids, monitorOids] = await Promise.all([
+      resolveProviderDeploymentOids(d.deploymentIds, d),
+      resolveMonitorOids(d.monitorIds, d)
+    ]);
+
+    return Paginator.create<DeploymentHealthCheckWithRelations>(({ prisma }) =>
+      prisma(async opts => {
+        return await db.deploymentHealthCheck.findMany({
+          ...opts,
+          where: {
+            tenantOid: d.tenant.oid,
+            environmentOid: d.environment.oid,
+            solutionOid: d.solution.oid,
+            AND: [
+              d.ids ? { id: { in: d.ids } } : undefined!,
+              deploymentOids ? { deploymentOid: { in: deploymentOids } } : undefined!,
+              monitorOids ? { monitorOid: { in: monitorOids } } : undefined!,
+              d.states ? { state: { in: d.states } } : undefined!,
+              d.createdAt ? { createdAt: normalizeDateFilter(d.createdAt) } : undefined!
+            ].filter(Boolean)
+          },
+          include: deploymentHealthCheckInclude
+        });
+      })
+    );
   }
 }
 

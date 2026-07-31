@@ -38,6 +38,7 @@ export * from './integrationSetupSession';
 export * from './magicMcpBacking';
 export * from './magicMcpServerProvider';
 export * from './managedProviderAuthCredentials';
+export * from './deploymentHealth';
 export * from './monitor';
 export * from './monitorAlert';
 export * from './network';

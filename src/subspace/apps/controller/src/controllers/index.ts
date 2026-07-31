@@ -48,6 +48,7 @@ import { integrationVersionController } from './integrationVersion';
 import { magicMcpBackingController } from './magicMcpBacking';
 import { magicMcpServerProviderController } from './magicMcpServerProvider';
 import { managedProviderAuthCredentialsController } from './managedProviderAuthCredentials';
+import { deploymentHealthController } from './deploymentHealth';
 import { monitorController } from './monitor';
 import { monitorAlertController } from './monitorAlert';
 import { providerController } from './provider';
@@ -142,6 +143,7 @@ let configControllers = {
   authConfigEvent: authConfigEventController,
   authConfigError: authConfigErrorController,
   authConfigErrorGlobal: authConfigErrorGlobalController,
+  deploymentHealth: deploymentHealthController,
   monitor: monitorController,
   monitorAlert: monitorAlertController,
   protoGuardAlert: protoGuardAlertController,

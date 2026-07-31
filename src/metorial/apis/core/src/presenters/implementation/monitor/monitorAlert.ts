@@ -28,6 +28,8 @@ export let v1MonitorAlertPresenter = Presenter.create(monitorAlertType)
     monitor: await v1MonitorPresenter.present({ monitor: alert.monitor }, opts).run(),
     proto_guard_alert_id: alert.protoGuardAlertId,
     proto_guard_run_id: alert.protoGuardRunId,
+    deployment_health_check_id: alert.deploymentHealthCheckId,
+    deployment_health_session_id: alert.deploymentHealthSessionId,
     specification_change_notification: alert.specificationChangeNotification
       ? await v1ProviderSpecificationChangeNotificationPresenter
           .present({ notification: alert.specificationChangeNotification }, opts)
@@ -58,6 +60,8 @@ export let v1MonitorAlertPresenter = Presenter.create(monitorAlertType)
       monitor: v1MonitorPresenter.schema,
       proto_guard_alert_id: v.nullable(v.string()),
       proto_guard_run_id: v.nullable(v.string()),
+      deployment_health_check_id: v.nullable(v.string()),
+      deployment_health_session_id: v.nullable(v.string()),
       specification_change_notification: v.nullable(
         v1ProviderSpecificationChangeNotificationPresenter.schema
       ),

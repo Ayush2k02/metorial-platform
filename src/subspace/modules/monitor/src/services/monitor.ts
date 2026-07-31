@@ -14,13 +14,15 @@ import {
 import {
   normalizeDateFilter,
   resolveProtoGuardFilterOids,
+  resolveProviderDeploymentOids,
   resolveProviderOids,
   type DateFilter
 } from './_shared';
 
 export let monitorInclude = {
   protoGuardFilter: true,
-  provider: true
+  provider: true,
+  deployment: true
 } as const;
 
 export type MonitorWithRelations = Prisma.MonitorGetPayload<{
@@ -39,15 +41,17 @@ class monitorServiceImpl {
     owners?: MonitorOwner[];
     protoGuardFilterIds?: string[];
     providerIds?: string[];
+    deploymentIds?: string[];
     search?: string;
     createdAt?: DateFilter;
     updatedAt?: DateFilter;
     firstAlertAt?: DateFilter;
     lastAlertAt?: DateFilter;
   }) {
-    let [protoGuardFilterOids, providerOids] = await Promise.all([
+    let [protoGuardFilterOids, providerOids, deploymentOids] = await Promise.all([
       resolveProtoGuardFilterOids(d.protoGuardFilterIds),
-      resolveProviderOids(d.providerIds)
+      resolveProviderOids(d.providerIds),
+      resolveProviderDeploymentOids(d.deploymentIds, d)
     ]);
 
     return Paginator.create<MonitorWithRelations>(({ prisma }) =>
@@ -63,6 +67,7 @@ class monitorServiceImpl {
             ? { protoGuardFilterOid: { in: protoGuardFilterOids } }
             : undefined!,
           providerOids ? { providerOid: { in: providerOids } } : undefined!,
+          deploymentOids ? { deploymentOid: { in: deploymentOids } } : undefined!,
           d.search
             ? {
                 OR: [

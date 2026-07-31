@@ -102,6 +102,8 @@ import {
   v1MagicMcpSessionPresenter,
   v1MagicMcpTokenPresenter,
   v1MonitorAlertPresenter,
+  v1DeploymentHealthCheckPresenter,
+  v1DeploymentHealthStatusPresenter,
   v1MonitorPresenter,
   v1NetworkLogsPresenter,
   v1NetworkPolicyPresenter,
@@ -315,6 +317,8 @@ import {
   magicMcpSessionType,
   magicMcpTokenType,
   monitorAlertType,
+  deploymentHealthCheckType,
+  deploymentHealthStatusType,
   monitorType,
   networkLogsType,
   networkPolicyRuleType,
@@ -1179,6 +1183,16 @@ export let providerSpecificationChangeNotificationPresenter = declarePresenter(
 export let monitorPresenter = declarePresenter(monitorType, {
   mt_2025_01_01_dashboard: v1MonitorPresenter,
   mt_2026_01_01_magnetar: v1MonitorPresenter
+});
+
+export let deploymentHealthStatusPresenter = declarePresenter(deploymentHealthStatusType, {
+  mt_2025_01_01_dashboard: v1DeploymentHealthStatusPresenter,
+  mt_2026_01_01_magnetar: v1DeploymentHealthStatusPresenter
+});
+
+export let deploymentHealthCheckPresenter = declarePresenter(deploymentHealthCheckType, {
+  mt_2025_01_01_dashboard: v1DeploymentHealthCheckPresenter,
+  mt_2026_01_01_magnetar: v1DeploymentHealthCheckPresenter
 });
 
 export let monitorAlertPresenter = declarePresenter(monitorAlertType, {

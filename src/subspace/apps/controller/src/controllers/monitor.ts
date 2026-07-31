@@ -6,7 +6,11 @@ import { app } from './_app';
 import { createdAtValidator, updatedAtValidator } from './_dateFilter';
 import { tenantApp } from './tenant';
 
-let monitorTargetValidator = v.enumOf(['protoguard_filter', 'schema_change']);
+let monitorTargetValidator = v.enumOf([
+  'protoguard_filter',
+  'schema_change',
+  'deployment_health'
+]);
 let monitorStatusValidator = v.enumOf(['active', 'inactive']);
 let monitorOwnerValidator = v.enumOf(['tenant', 'system']);
 
@@ -38,6 +42,7 @@ export let monitorController = app.controller({
           owners: v.optional(v.array(monitorOwnerValidator)),
           protoGuardFilterIds: v.optional(v.array(v.string())),
           providerIds: v.optional(v.array(v.string())),
+          deploymentIds: v.optional(v.array(v.string())),
           search: v.optional(v.string()),
           createdAt: createdAtValidator,
           updatedAt: updatedAtValidator,
@@ -57,6 +62,7 @@ export let monitorController = app.controller({
         owners: ctx.input.owners,
         protoGuardFilterIds: ctx.input.protoGuardFilterIds,
         providerIds: ctx.input.providerIds,
+        deploymentIds: ctx.input.deploymentIds,
         search: ctx.input.search,
         createdAt: ctx.input.createdAt,
         updatedAt: ctx.input.updatedAt,
