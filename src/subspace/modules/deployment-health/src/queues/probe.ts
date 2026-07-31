@@ -26,7 +26,8 @@ export let deploymentHealthProbeScanQueue = createQueue<{ cursor?: string }>({
 
 let deploymentHealthProbeScanQueueProcessor = deploymentHealthProbeScanQueue.process(
   async data => {
-    let cutoff = new Date(Date.now() - DEPLOYMENT_HEALTH_PROBE_INTERVAL_MINUTES * 60 * 1000);
+    let intervalMs = DEPLOYMENT_HEALTH_PROBE_INTERVAL_MINUTES * 60 * 1000;
+    let cutoff = new Date(Date.now() - intervalMs);
 
     let monitors = await db.monitor.findMany({
       where: {
@@ -45,8 +46,12 @@ let deploymentHealthProbeScanQueueProcessor = deploymentHealthProbeScanQueue.pro
     });
     if (monitors.length === 0) return;
 
-    await deploymentHealthProbeSingleQueue.addMany(
-      monitors.map(monitor => ({ monitorId: monitor.id }))
+    let probeWindow = Math.floor(Date.now() / intervalMs);
+    await deploymentHealthProbeSingleQueue.addManyWithOps(
+      monitors.map(monitor => ({
+        data: { monitorId: monitor.id },
+        opts: { id: `${monitor.id}.${probeWindow}` }
+      }))
     );
 
     let lastMonitor = monitors[monitors.length - 1];

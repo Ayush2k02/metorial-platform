@@ -91,26 +91,6 @@ export let runDeploymentHealthProbe = async (d: { monitorId: string }) => {
 
   let now = new Date();
 
-  // The probe is recorded as an ordinary session so it can be inspected with
-  // the existing session detail UI, just like any agent traffic.
-  let session = null;
-  try {
-    session = await sessionService.createSession({
-      tenant: monitor.tenant,
-      solution: monitor.solution,
-      environment: monitor.environment,
-      input: {
-        name: `Health probe: ${deployment.name ?? deployment.provider.name}`,
-        metadata: { deploymentHealthProbe: true },
-        privateMetadata: { deploymentHealthMonitorId: monitor.id },
-        providers: [{ deploymentId: deployment.id }]
-      }
-    });
-  } catch {
-    // A deployment that cannot even be bound into a session is still probed
-    // below; the discovery outcome will surface what is wrong.
-  }
-
   let handshake: DeploymentHealthProbeResult['handshake'];
   let tools: DeploymentHealthProbeResult['tools'];
   let latencyMs: number | undefined;
@@ -128,7 +108,9 @@ export let runDeploymentHealthProbe = async (d: { monitorId: string }) => {
     });
 
     let pair =
-      version?.specificationOid && deployment.currentVersion
+      version?.specificationOid &&
+      deployment.currentVersion &&
+      (!deployment.defaultAuthConfig || deployment.defaultAuthConfig.currentVersion)
         ? await providerDeploymentConfigPairInternalService.useDeploymentConfigPair({
             deployment,
             config: deployment.defaultConfig,
@@ -166,10 +148,13 @@ export let runDeploymentHealthProbe = async (d: { monitorId: string }) => {
     // the platform's own MCP handshake + tools/list and has no side effects on
     // the provider beyond that.
     if (pair && version) {
-      await providerDeploymentConfigPairSyncSpecificationQueue.add({
-        providerDeploymentConfigPairId: pair.pair.id,
-        versionId: version.id
-      });
+      await providerDeploymentConfigPairSyncSpecificationQueue.add(
+        {
+          providerDeploymentConfigPairId: pair.pair.id,
+          versionId: version.id
+        },
+        { deduplication: { id: `dhealth.${pair.pair.id}.${version.id}` } }
+      );
     }
   }
 
@@ -177,6 +162,26 @@ export let runDeploymentHealthProbe = async (d: { monitorId: string }) => {
     authConfig: deployment.defaultAuthConfig,
     now
   });
+
+  // The probe is recorded as an ordinary session so it can be inspected with
+  // the existing session detail UI, just like any agent traffic.
+  let session = null;
+  try {
+    session = await sessionService.createSession({
+      tenant: monitor.tenant,
+      solution: monitor.solution,
+      environment: monitor.environment,
+      input: {
+        name: `Health probe: ${deployment.name ?? deployment.provider.name}`,
+        metadata: { deploymentHealthProbe: true },
+        privateMetadata: { deploymentHealthMonitorId: monitor.id },
+        providers: [{ deploymentId: deployment.id }]
+      }
+    });
+  } catch {
+    // A deployment that cannot even be bound into a session still gets its
+    // check recorded; the discovery outcome will surface what is wrong.
+  }
 
   return await deploymentHealthInternalService.recordProbeResult({
     monitor,
