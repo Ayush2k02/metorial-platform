@@ -16,14 +16,17 @@ ENV METORIAL_ENV=production
 
 WORKDIR /app
 
-COPY /clients/metorial-dashboard ./clients/metorial-dashboard
-COPY /clients/metorial-consumer ./clients/metorial-consumer
-COPY /src/metorial ./src/metorial
-COPY /src/lowerdeck ./src/lowerdeck
-
-COPY /package.json ./package.json
-COPY /turbo.json ./turbo.json
-COPY /bun.lock ./bun.lock
+# The api package depends on workspace packages scattered across most
+# sibling services (subspace-client, voyager-client, nebula-client,
+# synthesis-client, relay-client, ares-client, origin-client,
+# docs-editor-schema, code-bucket-service-generated, ...), and the root
+# package.json's `workspaces` list also declares "src/control" as a literal
+# (non-glob) path that bun errors on if missing. Selectively copying paths
+# here (as this Dockerfile previously did) chases an ever-growing list of
+# workspace deps one `bun install` failure at a time; every sibling
+# Dockerfile in this repo (subspace, shuttle, slates, voyager) already
+# copies the full build context for the same reason, so do the same here.
+COPY . .
 
 ENV NODE_OPTIONS=--max_old_space_size=6144
 
