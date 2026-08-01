@@ -13,7 +13,7 @@ import {
 import { RenderDate, Text } from '@metorial/ui';
 import { ID } from '@metorial/ui-product';
 import { Table as DashboardTable } from '../../../../components/table';
-import { FilterPayload } from '../../../../components/table/filter';
+import { FilterPayload, TableFilter } from '../../../../components/table/filter';
 import {
   TableStateProvider,
   TableStateProviderResult
@@ -41,7 +41,7 @@ let stateFilter = {
   id: 'state',
   fields: ['state'],
   label: 'State',
-  description: 'Filter by health state',
+  description: 'Filter by health state' as const,
   type: 'select' as const,
   options: [
     { id: 'operational', label: 'Operational' },
@@ -50,7 +50,11 @@ let stateFilter = {
     { id: 'auth_expiring', label: 'Auth Expiring' },
     { id: 'unknown', label: 'Unknown' }
   ]
-};
+  // Regression guard (bug #1): `TableFilter.description` is the template-literal
+  // type `Filter by ${string}`, so `description` must stay a literal (via the
+  // `as const` above), not a widened `string`. This `satisfies` pins the type at
+  // the definition site, failing `tsc -b` immediately if the `as const` is dropped.
+} satisfies TableFilter<{ id: string }>;
 
 type DeploymentHealthStatusesTableStateProps = {
   instance: ReturnType<typeof useCurrentInstance>;

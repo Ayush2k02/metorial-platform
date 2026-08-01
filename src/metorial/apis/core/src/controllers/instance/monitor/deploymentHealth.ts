@@ -50,16 +50,28 @@ export let deploymentHealthController = Controller.create(
         )
       )
       .do(async ctx => {
-        let paginator = await subspaceDeploymentHealthService.listStatuses({
+        let result = await subspaceDeploymentHealthService.listStatuses({
           instance: ctx.instance,
           ids: normalizeArrayParam(ctx.query.id),
           deploymentIds: normalizeArrayParam(ctx.query.deployment_id),
           monitorIds: normalizeArrayParam(ctx.query.monitor_id),
-          states: normalizeArrayParam(ctx.query.state)
+          states: normalizeArrayParam(ctx.query.state),
+          limit: ctx.query.limit,
+          after: ctx.query.after,
+          before: ctx.query.before,
+          cursor: ctx.query.cursor,
+          order: ctx.query.order
         });
 
-        return Paginator.present(await paginator.run(ctx.query), status =>
-          deploymentHealthStatusPresenter.present({ status })
+        return Paginator.present(
+          {
+            items: result.items,
+            pagination: {
+              hasNextPage: result.pagination.has_more_after,
+              hasPreviousPage: result.pagination.has_more_before
+            }
+          },
+          status => deploymentHealthStatusPresenter.present({ status })
         );
       }),
 
@@ -94,17 +106,29 @@ export let deploymentHealthController = Controller.create(
         )
       )
       .do(async ctx => {
-        let paginator = await subspaceDeploymentHealthService.listChecks({
+        let result = await subspaceDeploymentHealthService.listChecks({
           instance: ctx.instance,
           ids: normalizeArrayParam(ctx.query.id),
           deploymentIds: normalizeArrayParam(ctx.query.deployment_id),
           monitorIds: normalizeArrayParam(ctx.query.monitor_id),
           states: normalizeArrayParam(ctx.query.state),
-          createdAt: ctx.query.created_at
+          createdAt: ctx.query.created_at,
+          limit: ctx.query.limit,
+          after: ctx.query.after,
+          before: ctx.query.before,
+          cursor: ctx.query.cursor,
+          order: ctx.query.order
         });
 
-        return Paginator.present(await paginator.run(ctx.query), check =>
-          deploymentHealthCheckPresenter.present({ check })
+        return Paginator.present(
+          {
+            items: result.items,
+            pagination: {
+              hasNextPage: result.pagination.has_more_after,
+              hasPreviousPage: result.pagination.has_more_before
+            }
+          },
+          check => deploymentHealthCheckPresenter.present({ check })
         );
       })
   }
