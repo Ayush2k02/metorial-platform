@@ -67,3 +67,20 @@ export let useDeploymentHealthChecks = (
     JSON.stringify(query ?? {})
   );
 };
+
+// Recent checks for a single deployment, newest first, fetched directly through
+// the loader (no `usePaginator`) so it does not read or write the shared URL
+// cursor. This mirrors `useDeploymentHealthStatusForDeployment` and lets a
+// per-deployment card fetch its own uptime history without clashing with the
+// page-level statuses pagination.
+export let useDeploymentHealthChecksForDeployment = (
+  instanceId: string | null | undefined,
+  deploymentId: string | null | undefined,
+  limit = 30
+) => {
+  return deploymentHealthChecksLoader.use(
+    instanceId && deploymentId
+      ? { instanceId, deploymentId, limit, order: 'desc' }
+      : null
+  );
+};
