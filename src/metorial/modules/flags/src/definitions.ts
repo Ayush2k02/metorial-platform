@@ -36,7 +36,14 @@ export let defaultFlags: Flags = {
   'test-flag': false,
 
   'metorial-gateway-enabled': false,
-  'custom-providers-enabled': false,
+  // Self-hosting has no way to run `setFlagProvider` (the only override for
+  // this file's defaults - nothing in this repository ever calls it), so a
+  // fresh self-hosted install could never create a custom/remote MCP server
+  // even though the feature and its UI ship in this repo and doc'd in
+  // self-hosting.md. Documented "Provider OAuth (bring your own app)" flow
+  // depends on it: without a Provider record, there is nothing to attach
+  // OAuth credentials to. See self-hosting-evidence/SELF-HOSTING-NOTES.md.
+  'custom-providers-enabled': true,
   'magic-mcp-enabled': false,
   'callbacks-enabled': false,
   'portals-access': false,
