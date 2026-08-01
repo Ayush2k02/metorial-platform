@@ -70,8 +70,10 @@ A live connect proof on this machine is blocked by two things:
 
 Follow-up work on `fm/metorial-github-live-proof` built the fleet from
 source and pushed the live-proof attempt as far as it currently goes. Full
-details of the build and every dead end below; screenshots in
-`/Users/ayushamawate/Desktop/yc-startups/Agent Setup/firstmate/data/metorial-github-live-proof/`.
+details of the build and every dead end below; the referenced task
+workspace (`.../firstmate/data/metorial-github-live-proof/`) held only the
+task brief and a gitignored credentials file, not screenshots - no image
+evidence was preserved, so this update is prose-only.
 
 ### Fleet build: succeeded
 
@@ -265,8 +267,10 @@ MCP Server" flow, GitHub's real endpoint `https://api.githubcopilot.com/mcp/`,
 streamable HTTP) returned `200` instead of `403`, and the dashboard's own
 deployment UI showed **"MCP server deployment succeeded"** - a real
 `Provider` record backed by shuttle, running against GitHub's actual
-production remote MCP server. Screenshots in
-`/Users/ayushamawate/Desktop/yc-startups/Agent Setup/firstmate/data/metorial-github-live-proof/`.
+production remote MCP server. No screenshot of this was preserved (the
+referenced task workspace held only the task brief and a gitignored
+credentials file); this proof is captured here in prose, backed by the
+`200` response and the shuttle log line quoted below, not an image.
 
 The dashboard's "Explorer" panel for testing a live connection is itself
 non-functional in this checkout - the "Metorial Explorer" iframe needs
