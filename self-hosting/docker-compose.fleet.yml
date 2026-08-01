@@ -112,6 +112,8 @@ services:
     image: ${VOYAGER_IMAGE:-metorial-voyager:local}
     container_name: fm-liveproof-voyager
     restart: unless-stopped
+    ports:
+      - '52060:52060'
     environment:
       DATABASE_URL: postgresql://postgres:postgres@postgres:5432/voyager
       SEARCH_DATABASE_URL: postgresql://postgres:postgres@postgres:5432/voyager-search
