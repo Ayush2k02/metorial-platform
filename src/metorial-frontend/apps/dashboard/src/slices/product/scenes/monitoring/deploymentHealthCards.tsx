@@ -5,10 +5,10 @@ import {
 import { renderWithPagination } from '@metorial/data-hooks';
 import { Paths } from '@metorial/frontend-config';
 import {
+  useAllProviderListings,
   useCurrentInstance,
   useDeploymentHealthChecksForDeployment,
-  useDeploymentHealthStatuses,
-  useProviderListings
+  useDeploymentHealthStatuses
 } from '@metorial/state';
 import { Avatar, Text, theme } from '@metorial/ui';
 import { ItemGrid } from '@metorial/ui-product';
@@ -274,9 +274,9 @@ export let DeploymentHealthCardsView = () => {
     () => [...new Set((statuses.data?.items ?? []).map(s => s.deployment.providerId))].sort(),
     [statuses.data?.items]
   );
-  let providerListings = useProviderListings(
+  let providerListings = useAllProviderListings(
     instance.data?.id,
-    providerIds.length > 0 ? { id: providerIds, limit: 100 } : null
+    providerIds.length > 0 ? providerIds : null
   );
 
   return renderWithPagination(statuses, {
@@ -284,7 +284,7 @@ export let DeploymentHealthCardsView = () => {
       'No deployment health data yet. Health monitors probe active deployments on a schedule.'
   })(statuses => {
     let providerLogos = new Map<string, string | null | undefined>();
-    for (let listing of providerListings.data?.items ?? []) {
+    for (let listing of providerListings.data ?? []) {
       providerLogos.set(listing.provider.id, listing.imageUrl);
     }
 
