@@ -142,9 +142,10 @@ The one connect path that is architecturally independent of slates-hub and
 Holopod - "Link Remote MCP Server" (`src/metorial-frontend/apps/dashboard/
 src/slices/product/scenes/customProvider/createRemoteForm.tsx`, backed by
 `POST /dashboard/instances/:id/custom-providers` in `src/metorial/apis/core`)
+
 - returned `403 {"code":"forbidden","message":"You are not entitled to
 access this endpoint"}` when tried live (GitHub's real remote MCP endpoint,
-`https://api.githubcopilot.com/mcp/`, streamable-HTTP).
+  `https://api.githubcopilot.com/mcp/`, streamable-HTTP).
 
 Root cause: that route is gated by `hasFlags(['custom-providers-enabled',
 'paid-custom-providers'])` (`src/metorial/apis/core/src/middleware/
@@ -175,13 +176,13 @@ not yet be entered anywhere in the dashboard as a result.
 ### Also found: two dashboard SPA-routing bugs in the OSS build, worked around manually
 
 - `/welcome` (`src/metorial-frontend/apps/dashboard/src/slices/welcome/
-  index.tsx`) always renders the create-organization form regardless of
+index.tsx`) always renders the create-organization form regardless of
   whether an organization already exists for the account - there's no
   guard to skip ahead. Workaround: after creating an org, manually navigate
   to `/welcome/project?organization_id=<id>` instead of relying on the
   in-app redirect.
 - `useCurrentOrganization` (`src/metorial-frontend/packages/state/src/
-  organization/current.ts`) does a hard `window.location.replace('/')` when
+organization/current.ts`) does a hard `window.location.replace('/')` when
   an org isn't found in the cached `boot.data` - which races the very
   moment after creating that org (client-side navigation reuses the stale
   pre-creation `boot` cache instead of waiting for a fresh fetch). Workaround:
@@ -286,12 +287,12 @@ a real MCP session:
 
 - `initialize` → **succeeds**, with a genuine response from GitHub's
   production server: `serverInfo: {"name":"GitHub","version":"1.0.0",
-  "description":"# GitHub"}`. This is a real handshake with GitHub's actual
+"description":"# GitHub"}`. This is a real handshake with GitHub's actual
   remote MCP endpoint, not a mock.
 - `tools/list` (same session, with and without the returned
   `Mcp-Session-Id` header) → **fails identically every time**. Shuttle's own
   logs pin down the exact cause: `EmbeddedConnectionError: Error response
-  401 Unauthorized` - a genuine `401` from GitHub's own server, not a local
+401 Unauthorized` - a genuine `401` from GitHub's own server, not a local
   bug. GitHub's endpoint accepts an unauthenticated `initialize` (normal MCP
   convention) but requires a real OAuth-derived bearer token for anything
   past that, and this custom "remote" provider's `auth.status` was never
@@ -300,8 +301,8 @@ a real MCP session:
   Methods) exposes a way to configure OAuth for a manually-added remote
   server the way self-hosting.md's operator checklist assumes catalog
   providers already have. There's a `sub/shut/oauthSetup` cron in subspace
-  that syncs OAuth setup *events*, but nothing observed populates the
-  initial OAuth *method* for a shuttle-sourced custom provider.
+  that syncs OAuth setup _events_, but nothing observed populates the
+  initial OAuth _method_ for a shuttle-sourced custom provider.
 
 ### The precise ceiling
 

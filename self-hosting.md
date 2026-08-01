@@ -158,13 +158,16 @@ docker compose -f docker-compose.fleet.yml up -d
 Out of the box, a fresh install has no `Provider` records and no in-product
 way to create one - the catalog path needs slates-hub + slates-registry
 synced from Metorial's external registry (not wired up here), and the one
-DIY path that doesn't need them ("Link Remote MCP Server") is blocked by a
-`custom-providers-enabled` feature flag that defaults to `false` with no
-override anywhere in this repository (`src/metorial/modules/flags/src/
-definitions.ts`).
+DIY path that doesn't need them ("Link Remote MCP Server") is gated by a
+`custom-providers-enabled` feature flag
+(`src/metorial/modules/flags/src/definitions.ts`). This repo's default now
+enables it (there is no override for self-hosting anywhere, so the default
+is what ships), but the published `ghcr.io/metorial/metorial-api:dev` image
+used by the default compose stack predates that fix and still runs with it
+disabled - only an api built from source picks up the enabled default.
 
-**Current ceiling**, after flipping that flag and rebuilding the api from
-source (`deployment/dockerfiles/api.Dockerfile` - see
+**Current ceiling**, after building the api from source
+(`deployment/dockerfiles/api.Dockerfile` - see
 `self-hosting-evidence/SELF-HOSTING-NOTES.md` for the two Dockerfile fixes
 needed and a build-memory workaround): a DIY remote MCP server can be
 created and deployed against a real external endpoint (verified live
