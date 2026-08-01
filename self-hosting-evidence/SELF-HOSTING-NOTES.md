@@ -189,3 +189,129 @@ not yet be entered anywhere in the dashboard as a result.
 
 Neither blocks a human using the UI normally with patience/retries; they're
 noted here since they cost real debugging time under automation.
+
+## Update 2026-08-01: bounded breakthrough - live GitHub MCP connect, precise tool-call ceiling
+
+Captain approved a bounded attempt to patch the `custom-providers-enabled`
+flag gate above and prove a live connect through it. This succeeded past
+several unexpected obstacles and reached a genuine, hard-evidenced ceiling.
+
+### The flag patch, and why the API had to be rebuilt from source
+
+`src/metorial/modules/flags/src/definitions.ts` - flipped
+`custom-providers-enabled` from `false` to `true` in `defaultFlags`, with a
+comment explaining why (self-hosting has no way to call `setFlagProvider`,
+the only override, so this feature was permanently locked out even though
+its UI and backend both ship in this repo). Verified correct in isolation
+first (`bun -e "import('./definitions.ts').then(...)"` - cheap, no bundling
+needed) before touching Docker.
+
+The published `ghcr.io/metorial/metorial-api:dev` image can't be patched in
+place, and `src/metorial` has no Dockerfile under itself - the real one is
+`deployment/dockerfiles/api.Dockerfile` (easy to miss; every other service's
+Dockerfile lives under its own `src/<service>/apps/*/Dockerfile`). Building
+it surfaced two more real bugs, fixed here:
+
+1. It only `COPY`s 4 explicit paths into the build context, but the root
+   `package.json` workspaces list declares `"src/control"` as a literal
+   (non-glob) entry that bun errors on if absent, and the api package
+   depends on workspace client packages scattered across ~10 sibling
+   services (subspace, voyager, nebula, synthesis, relay, ares, origin,
+   metorial-frontend packages, ...). Fixed by switching to `COPY . .`,
+   matching every sibling Dockerfile in this repo (subspace, shuttle,
+   slates, voyager) for the same reason.
+2. `src/metorial/multi-region/src/sync/toDeployment/user.ts` had a
+   module-level `import` of `@metorial-enterprise/federation-data` - a
+   private package with no source anywhere in this repo (multi-region
+   federation across Metorial's own hosted regions, meaningless for a
+   single-region self-hosted install). The import was only used inside one
+   async queue-processor function body, so it was deferred to a dynamic
+   `import()` - the job that needs it can never fire in self-hosting (no
+   second region to federate with), so it's now just dead code that no
+   longer prevents the api from starting.
+
+Even with both fixed, **the full `bun turbo run oss:server:build` (the ncc
+bundle of the whole api monolith) OOM-killed after ~23 minutes** on this
+Docker Desktop instance's fixed 11.73GB VM memory ceiling (`docker info`),
+with no other builds running concurrently at the time - a real resource
+ceiling, not a transient failure. Increasing that VM's memory would need a
+Docker Desktop restart, which is a shared-infrastructure change affecting
+every other lane on this daemon - out of bounds for this attempt.
+
+**Workaround that avoided the ceiling entirely**: run the patched api
+directly from source with `bun run src/server.ts` (from
+`src/metorial/services/api`) instead of building a Docker image at all. Bun
+executes TypeScript directly - no bundling step, no ncc, dramatically less
+peak memory - and the process just needs `bun install` + the handful of
+workspace packages it imports actually built (`bun turbo run build
+--filter=<pkg>`, one at a time as `Cannot find module` errors surfaced;
+**always verify the resulting `dist/` files exist** - turbo's cache
+answered one round with `Cached: 8 cached, 8 total` claiming success while
+producing no output at all, requiring `--force` to get a real build) plus a
+schema push (`bunx prisma db push --schema prisma/schema --accept-data-loss
+--config prisma.config.ts` from `src/metorial/db` - the current schema has
+tables newer than the published image ever migrated) and a couple of env
+vars the container's entrypoint normally supplies invisibly
+(`GLOBAL_DATABASE_URL` for the multi-region module - fine to point at the
+same database for a single-region install). Once running, it was bound to
+the same ports the already-built dashboard expected (after stopping the
+old `ghcr.io` container to free them), so the existing browser session
+picked it up with zero dashboard rebuild.
+
+### Confirmed live end-to-end
+
+With the flag fix running: `POST .../custom-providers` (the "Link Remote
+MCP Server" flow, GitHub's real endpoint `https://api.githubcopilot.com/mcp/`,
+streamable HTTP) returned `200` instead of `403`, and the dashboard's own
+deployment UI showed **"MCP server deployment succeeded"** - a real
+`Provider` record backed by shuttle, running against GitHub's actual
+production remote MCP server. Screenshots in
+`/Users/ayushamawate/Desktop/yc-startups/Agent Setup/firstmate/data/metorial-github-live-proof/`.
+
+The dashboard's "Explorer" panel for testing a live connection is itself
+non-functional in this checkout - the "Metorial Explorer" iframe needs
+`vendor/mcp-inspector`, a submodule not registered in this OSS repo
+(already flagged by the prior worker's evidence notes), and even the
+partial wiring that loads calls the wrong port (`http://localhost:14310`,
+the main API, instead of `MCP_URL` on `14311` where `@metorial/api-connection`
+actually serves `/connect/mcp/:sessionId` - see `src/metorial/apis/
+connection/src/index.ts` vs `components.ts`). Calling that route directly
+with a real API key (`Authorization: Bearer <metorial_sk_...>`, created via
+the dashboard's own API Keys page) bypassed the broken iframe and completed
+a real MCP session:
+
+- `initialize` → **succeeds**, with a genuine response from GitHub's
+  production server: `serverInfo: {"name":"GitHub","version":"1.0.0",
+  "description":"# GitHub"}`. This is a real handshake with GitHub's actual
+  remote MCP endpoint, not a mock.
+- `tools/list` (same session, with and without the returned
+  `Mcp-Session-Id` header) → **fails identically every time**. Shuttle's own
+  logs pin down the exact cause: `EmbeddedConnectionError: Error response
+  401 Unauthorized` - a genuine `401` from GitHub's own server, not a local
+  bug. GitHub's endpoint accepts an unauthenticated `initialize` (normal MCP
+  convention) but requires a real OAuth-derived bearer token for anything
+  past that, and this custom "remote" provider's `auth.status` was never
+  enabled: neither the DIY "Link Remote MCP Server" flow nor any dashboard
+  page found (Providers, Auth Credentials, Tools & Capabilities → Auth
+  Methods) exposes a way to configure OAuth for a manually-added remote
+  server the way self-hosting.md's operator checklist assumes catalog
+  providers already have. There's a `sub/shut/oauthSetup` cron in subspace
+  that syncs OAuth setup *events*, but nothing observed populates the
+  initial OAuth *method* for a shuttle-sourced custom provider.
+
+### The precise ceiling
+
+For a self-hosted install on this branch, plus the bounded flag patch
+above: the tool-call loop reaches all the way to a **real, live MCP
+`initialize` handshake with GitHub's actual production remote MCP server**.
+It stops exactly at the first tool-related call, blocked by GitHub's own
+`401 Unauthorized` - because completing the OAuth handshake needed to get a
+real token has no available path in this codebase for a custom/DIY remote
+provider (as opposed to a catalog-synced one, which self-hosting still
+can't reach either, per the slates-hub/registry gap already documented
+above). Container-type MCP servers remain categorically blocked regardless
+(Holopod has no source anywhere in this repo). The captain's staged GitHub
+OAuth app credentials were never entered anywhere, because no screen ever
+displayed a redirect URI to register them against - not for lack of trying,
+but because that specific UI path doesn't exist yet for DIY remote
+providers.

@@ -155,15 +155,26 @@ docker compose up -d
 docker compose -f docker-compose.fleet.yml up -d
 ```
 
-**Current ceiling:** even with the fleet running, a fresh install has no
-`Provider` records and no in-product way to create one - the catalog path
-needs slates-hub + slates-registry synced from Metorial's external registry
-(not wired up here), and the one DIY path that doesn't need them ("Link
-Remote MCP Server") is blocked by a `custom-providers-enabled` feature flag
-that defaults to `false` with no override anywhere in this repository. See
-`self-hosting-evidence/SELF-HOSTING-NOTES.md` for the full investigation,
-including why container-type MCP servers additionally can't run at all
-(the Holopod execution engine has no source in this repository).
+Out of the box, a fresh install has no `Provider` records and no in-product
+way to create one - the catalog path needs slates-hub + slates-registry
+synced from Metorial's external registry (not wired up here), and the one
+DIY path that doesn't need them ("Link Remote MCP Server") is blocked by a
+`custom-providers-enabled` feature flag that defaults to `false` with no
+override anywhere in this repository (`src/metorial/modules/flags/src/
+definitions.ts`).
+
+**Current ceiling**, after flipping that flag and rebuilding the api from
+source (`deployment/dockerfiles/api.Dockerfile` - see
+`self-hosting-evidence/SELF-HOSTING-NOTES.md` for the two Dockerfile fixes
+needed and a build-memory workaround): a DIY remote MCP server can be
+created and deployed against a real external endpoint (verified live
+against GitHub's own production remote MCP server), and its `initialize`
+handshake succeeds - but the first actual tool call fails, because nothing
+in the current UI or API surfaces a way to complete OAuth for a
+manually-added remote provider, so calls needing real auth are rejected by
+the upstream server itself. Container-type MCP servers remain categorically
+blocked regardless (the Holopod execution engine has no source in this
+repository).
 
 ## Troubleshooting
 
