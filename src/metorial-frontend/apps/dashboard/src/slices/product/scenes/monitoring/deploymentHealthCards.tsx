@@ -117,7 +117,8 @@ let DeploymentHealthUptimeBar = ({
   // left (older) to right (most recent), like the pitch mockup.
   let ordered = useMemo(() => [...checks].reverse(), [checks]);
 
-  if (!isLoading && ordered.length === 0) return <UptimeEmpty title="No probes recorded yet" />;
+  if (!isLoading && ordered.length === 0)
+    return <UptimeEmpty title="No probes recorded yet" />;
 
   return (
     <UptimeBar aria-label="Recent probe outcomes">

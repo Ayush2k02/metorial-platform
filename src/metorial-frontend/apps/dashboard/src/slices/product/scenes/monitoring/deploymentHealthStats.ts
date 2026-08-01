@@ -22,9 +22,7 @@ export let computeUptimePercent = (checks: { state: string }[]): number | null =
 // Median (p50) of the recorded probe latencies, ignoring checks that never
 // recorded one (skipped probes store `null`). Returns null when no check has a
 // latency sample. Rounded to the nearest millisecond for even-count medians.
-export let computeP50LatencyMs = (
-  checks: { latencyMs: number | null }[]
-): number | null => {
+export let computeP50LatencyMs = (checks: { latencyMs: number | null }[]): number | null => {
   let latencies = checks
     .map(check => check.latencyMs)
     .filter((latency): latency is number => latency !== null && !Number.isNaN(latency))

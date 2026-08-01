@@ -79,8 +79,6 @@ export let useDeploymentHealthChecksForDeployment = (
   limit = 30
 ) => {
   return deploymentHealthChecksLoader.use(
-    instanceId && deploymentId
-      ? { instanceId, deploymentId, limit, order: 'desc' }
-      : null
+    instanceId && deploymentId ? { instanceId, deploymentId, limit, order: 'desc' } : null
   );
 };
