@@ -1,4 +1,4 @@
-import { Badge } from '@metorial/ui';
+import { Badge, BadgeSize } from '@metorial/ui';
 
 export let MonitorAlertStatusBadge = ({ status }: { status: string }) => {
   let colors: Record<string, 'orange' | 'green' | 'gray'> = {
@@ -40,7 +40,18 @@ export let MonitorTargetBadge = ({ target }: { target: string }) => {
   return <Badge color={colors[target] ?? 'blue'}>{labels[target] ?? target}</Badge>;
 };
 
-export let DeploymentHealthStateBadge = ({ state }: { state: string }) => {
+export let DeploymentHealthStateBadge = ({
+  state,
+  detail,
+  size
+}: {
+  state: string;
+  // Optional trailing context (e.g. `2d 4h`, `tools/list failed`) rendered as
+  // `Label · detail`. The card view passes it; the table leaves it off so its
+  // state column stays a plain label.
+  detail?: string;
+  size?: BadgeSize;
+}) => {
   let colors: Record<string, 'green' | 'orange' | 'red' | 'gray'> = {
     operational: 'green',
     degraded: 'orange',
@@ -53,14 +64,26 @@ export let DeploymentHealthStateBadge = ({ state }: { state: string }) => {
     operational: 'Operational',
     degraded: 'Degraded',
     down: 'Down',
-    auth_expiring: 'Auth Expiring',
+    auth_expiring: 'Auth expiring',
     unknown: 'Unknown'
   };
 
-  return <Badge color={colors[state] ?? 'gray'}>{labels[state] ?? state}</Badge>;
+  let label = labels[state] ?? state;
+
+  return (
+    <Badge color={colors[state] ?? 'gray'} size={size}>
+      {detail ? `${label} · ${detail}` : label}
+    </Badge>
+  );
 };
 
-export let DeploymentHealthProbeStatusBadge = ({ status }: { status: string }) => {
+export let DeploymentHealthProbeStatusBadge = ({
+  status,
+  size
+}: {
+  status: string;
+  size?: BadgeSize;
+}) => {
   let colors: Record<string, 'green' | 'orange' | 'red' | 'gray'> = {
     ok: 'green',
     warning: 'orange',
@@ -75,7 +98,11 @@ export let DeploymentHealthProbeStatusBadge = ({ status }: { status: string }) =
     skipped: 'Skipped'
   };
 
-  return <Badge color={colors[status] ?? 'gray'}>{labels[status] ?? status}</Badge>;
+  return (
+    <Badge color={colors[status] ?? 'gray'} size={size}>
+      {labels[status] ?? status}
+    </Badge>
+  );
 };
 
 export let MonitorOwnerBadge = ({ owner }: { owner: string }) => {

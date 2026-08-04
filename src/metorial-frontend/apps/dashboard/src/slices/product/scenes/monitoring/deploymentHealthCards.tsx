@@ -10,7 +10,7 @@ import {
   useDeploymentHealthChecksForDeployment,
   useDeploymentHealthStatuses
 } from '@metorial/state';
-import { Avatar, Text, theme } from '@metorial/ui';
+import { Avatar, getLink, Spacer, Text, theme } from '@metorial/ui';
 import { ItemGrid } from '@metorial/ui-product';
 import { useMemo } from 'react';
 import { shleemy } from 'shleemy';
@@ -25,7 +25,7 @@ type HealthCheck = DashboardInstanceDeploymentHealthListChecksOutput['items'][nu
 let UPTIME_WINDOW = 30;
 
 // Saturated state colors for the uptime bar segments. The pale badge palette
-// (`DeploymentHealthStateBadge`) reads poorly at 4px wide, so the bar uses the
+// (`DeploymentHealthStateBadge`) reads poorly at ~4px wide, so the bar uses the
 // strong facets from the same hue family instead.
 let stateSegmentColor: Record<string, string> = {
   operational: theme.colors.green900,
@@ -35,10 +35,57 @@ let stateSegmentColor: Record<string, string> = {
   unknown: theme.colors.gray400
 };
 
-let Bottom = styled.div`
+// Compact time-remaining label (`2d 4h`, `6h 12m`, `18m`) for the auth-expiry
+// countdown shown on the state badge. Uses live wall-clock; the surrounding view
+// is a render-time snapshot like every other relative time on the page.
+let formatDurationUntil = (target: Date) => {
+  let ms = target.getTime() - Date.now();
+  if (ms <= 0) return 'expired';
+
+  let totalMinutes = Math.floor(ms / 60000);
+  let days = Math.floor(totalMinutes / 1440);
+  let hours = Math.floor((totalMinutes % 1440) / 60);
+  let minutes = totalMinutes % 60;
+
+  if (days > 0) return `${days}d ${hours}h`;
+  if (hours > 0) return `${hours}h ${minutes}m`;
+  return `${minutes}m`;
+};
+
+let formatClock = (date: Date) =>
+  date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+
+let CardLinkStyle: React.CSSProperties = {
+  color: 'inherit',
+  display: 'flex',
+  minWidth: 0,
+  textDecoration: 'none'
+};
+
+let Header = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+`;
+
+let Name = styled.div`
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+`;
+
+let BadgeSlot = styled.div`
+  flex-shrink: 0;
+`;
+
+let Body = styled.div`
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
   width: 100%;
 `;
 
@@ -46,7 +93,7 @@ let UptimeBar = styled.div`
   display: flex;
   gap: 2px;
   width: 100%;
-  height: 26px;
+  height: 24px;
 `;
 
 let UptimeSegment = styled.div.withConfig({ shouldForwardProp: p => p !== '$color' })<{
@@ -60,7 +107,7 @@ let UptimeSegment = styled.div.withConfig({ shouldForwardProp: p => p !== '$colo
 
 let UptimeEmpty = styled.div`
   width: 100%;
-  height: 26px;
+  height: 24px;
   border-radius: 4px;
   background: repeating-linear-gradient(
     -45deg,
@@ -71,39 +118,29 @@ let UptimeEmpty = styled.div`
   );
 `;
 
-let Stats = styled.div`
+let StatsLine = styled.div`
   display: flex;
   flex-wrap: wrap;
-  gap: 14px 18px;
+  align-items: baseline;
+  gap: 5px 16px;
 `;
 
-let StatValue = styled.span`
-  font-size: 16px;
-  font-weight: 600;
+let StatStrong = styled.b`
   color: ${theme.colors.foreground};
-  line-height: 1.1;
-`;
-
-let StatLabel = styled.span`
-  font-size: 11px;
-  font-weight: 500;
-  color: ${theme.colors.gray600};
-  text-transform: uppercase;
-  letter-spacing: 0.02em;
+  font-weight: 600;
 `;
 
 let ProbeRow = styled.div`
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 6px 8px;
 `;
 
-let Stat = (p: { value: React.ReactNode; label: string }) => (
-  <div style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 }}>
-    <StatValue>{p.value}</StatValue>
-    <StatLabel>{p.label}</StatLabel>
-  </div>
+let InlineStat = (p: { label: string; value: React.ReactNode }) => (
+  <Text as="span" size="1" color="gray600" style={{ whiteSpace: 'nowrap' }}>
+    {p.label} <StatStrong>{p.value}</StatStrong>
+  </Text>
 );
 
 let DeploymentHealthUptimeBar = ({
@@ -153,79 +190,108 @@ export let DeploymentHealthCardView = ({
   let p50 = computeP50LatencyMs(checks);
 
   let lastCheck = status.lastCheck;
+  let newestCheck = checks[0] ?? null;
+
   let lastProbeAt = status.lastCheckedAt ?? lastCheck?.createdAt ?? null;
   let lastProbeLabel = lastProbeAt ? shleemy(new Date(lastProbeAt)).forHumans : 'Never';
 
   let toolCount = lastCheck?.toolCount ?? null;
 
   let providerName = status.deployment.providerName;
-  let deploymentName = status.deployment.name ?? providerName;
+  let deploymentName = status.deployment.name ?? null;
+
+  // Trailing context on the state badge, drawn only from fields the probe
+  // already records: the auth-expiry countdown and the failing tools/list error.
+  let stateDetail: string | undefined;
+  if (status.state === 'auth_expiring' && lastCheck?.authExpiresAt) {
+    stateDetail = formatDurationUntil(new Date(lastCheck.authExpiresAt));
+  } else if (status.state === 'down') {
+    let reason = lastCheck?.errorMessage ?? lastCheck?.errorCode ?? undefined;
+    if (reason) stateDetail = reason.length > 40 ? `${reason.slice(0, 39)}…` : reason;
+  }
+
+  let stats: { label: string; value: React.ReactNode }[] = [
+    { label: 'uptime', value: uptime === null ? '—' : `${uptime}%` },
+    { label: 'p50 probe', value: p50 === null ? '—' : `${p50} ms` },
+    { label: 'last probe', value: lastProbeLabel },
+    { label: 'tools', value: toolCount === null ? '—' : toolCount }
+  ];
+
+  if ((status.state === 'operational' || status.state === 'degraded') && newestCheck) {
+    stats.push({ label: 'schema', value: newestCheck.schemaChanged ? 'changed' : 'stable' });
+  }
+  if (status.state === 'down') {
+    stats.push({ label: 'failing since', value: formatClock(new Date(status.stateSince)) });
+  }
+
+  let Link = getLink();
 
   return (
-    <ItemGrid.Item
-      href={href}
-      entity={{ id: status.deployment.id }}
-      title={deploymentName}
-      description={status.deployment.name ? providerName : undefined}
-      icon={
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 10,
-            width: '100%'
-          }}
-        >
+    <Link to={href} style={CardLinkStyle}>
+      <ItemGrid.RawItem as="span" $mode="default" $disabled={false} data-button="true">
+        <Header>
           <Avatar
             entity={{ name: providerName, imageUrl: providerLogoUrl }}
-            size={30}
+            size={28}
             radius={8}
             withInitials
             noTooltip
             imageFit="contain"
           />
-          <DeploymentHealthStateBadge state={status.state} />
-        </div>
-      }
-      bottom={
-        <Bottom>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <DeploymentHealthUptimeBar checks={checks} isLoading={checksLoading} />
-            <Text size="1" color="gray600">
-              {uptime === null
-                ? 'No uptime data yet'
-                : `${uptime}% uptime · last ${checks.length} probe${
-                    checks.length === 1 ? '' : 's'
-                  }`}
-            </Text>
-          </div>
 
-          <Stats>
-            <Stat value={p50 === null ? '—' : `${p50}ms`} label="p50 latency" />
-            <Stat value={lastProbeLabel} label="Last probe" />
-            <Stat value={toolCount === null ? '—' : toolCount} label="Tools" />
-          </Stats>
+          <Name>
+            <Text as="span" size="2" weight="strong" wrap="nowrap">
+              {providerName}
+            </Text>
+            {deploymentName && (
+              <Text
+                as="span"
+                size="2"
+                color="gray600"
+                wrap="nowrap"
+                style={{ fontWeight: 400 }}
+              >
+                {' '}
+                — {deploymentName}
+              </Text>
+            )}
+          </Name>
+
+          <BadgeSlot>
+            <DeploymentHealthStateBadge state={status.state} detail={stateDetail} size="1" />
+          </BadgeSlot>
+        </Header>
+
+        <Spacer size={16} />
+
+        <Body>
+          <DeploymentHealthUptimeBar checks={checks} isLoading={checksLoading} />
+
+          <StatsLine>
+            {stats.map(stat => (
+              <InlineStat key={stat.label} label={stat.label} value={stat.value} />
+            ))}
+          </StatsLine>
 
           {lastCheck && (
             <ProbeRow>
               <Text size="1" color="gray600">
-                Handshake
+                handshake
               </Text>
-              <DeploymentHealthProbeStatusBadge status={lastCheck.handshakeStatus} />
+              <DeploymentHealthProbeStatusBadge status={lastCheck.handshakeStatus} size="1" />
               <Text size="1" color="gray600">
-                Tools
+                tools
               </Text>
-              <DeploymentHealthProbeStatusBadge status={lastCheck.toolsStatus} />
+              <DeploymentHealthProbeStatusBadge status={lastCheck.toolsStatus} size="1" />
               <Text size="1" color="gray600">
-                Auth
+                auth
               </Text>
-              <DeploymentHealthProbeStatusBadge status={lastCheck.authStatus} />
+              <DeploymentHealthProbeStatusBadge status={lastCheck.authStatus} size="1" />
             </ProbeRow>
           )}
-        </Bottom>
-      }
-    />
+        </Body>
+      </ItemGrid.RawItem>
+    </Link>
   );
 };
 
@@ -290,7 +356,7 @@ export let DeploymentHealthCardsView = () => {
     }
 
     return (
-      <ItemGrid.Root width="320px">
+      <ItemGrid.Root width="340px">
         {statuses.data.items.map(status => (
           <DeploymentHealthCard
             key={status.id}
