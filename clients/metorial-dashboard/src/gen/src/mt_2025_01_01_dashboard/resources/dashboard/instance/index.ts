@@ -5,6 +5,7 @@ export * from './consumer-surfaces';
 export * from './consumers';
 export * from './conversations';
 export * from './custom-providers';
+export * from './deployment-health';
 export * from './documents';
 export * from './enclaves';
 export * from './files';

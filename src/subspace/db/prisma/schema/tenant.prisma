@@ -130,6 +130,8 @@ model Tenant {
   protoGuardAlerts                         ProtoGuardAlert[]
   monitors                                 Monitor[]
   monitorAlerts                            MonitorAlert[]
+  deploymentHealthChecks                   DeploymentHealthCheck[]
+  deploymentHealthStatuses                 DeploymentHealthStatus[]
 }
 
 enum EnvironmentType {
@@ -217,6 +219,8 @@ model Environment {
   protoGuardAlerts                         ProtoGuardAlert[]
   monitors                                 Monitor[]
   monitorAlerts                            MonitorAlert[]
+  deploymentHealthChecks                   DeploymentHealthCheck[]
+  deploymentHealthStatuses                 DeploymentHealthStatus[]
 }
 
 enum TenantActorType {

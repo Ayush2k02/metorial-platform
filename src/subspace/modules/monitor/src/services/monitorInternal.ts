@@ -5,6 +5,7 @@ import {
   type Environment,
   type ProtoGuardFilter,
   type Provider,
+  type ProviderDeployment,
   type Solution,
   type Tenant
 } from '@metorial-subspace/db';
@@ -77,6 +78,41 @@ class monitorInternalServiceImpl {
         status: 'active',
         owner: 'tenant',
         providerOid: d.provider.oid,
+        tenantOid: d.tenant.oid,
+        environmentOid: d.environment.oid,
+        solutionOid: d.solution.oid,
+        firstAlertAt: d.timestamp,
+        lastAlertAt: d.timestamp
+      }
+    });
+  }
+
+  async upsertDeploymentHealthMonitor(d: {
+    tenant: Tenant;
+    environment: Environment;
+    solution: Solution;
+    deployment: ProviderDeployment;
+    provider: Provider;
+    timestamp?: Date;
+  }) {
+    let key = [scopeKey({ ...d, owner: 'tenant' }), 'deployment_health', d.deployment.id].join(
+      ':'
+    );
+
+    return await db.monitor.upsert({
+      where: { key },
+      update: {
+        status: 'active'
+      },
+      create: {
+        ...getId('monitor'),
+        key,
+        name: `Deployment health: ${d.deployment.name ?? d.provider.name}`,
+        description: `Health checks for the ${d.provider.name} deployment.`,
+        target: 'deployment_health',
+        status: 'active',
+        owner: 'tenant',
+        deploymentOid: d.deployment.oid,
         tenantOid: d.tenant.oid,
         environmentOid: d.environment.oid,
         solutionOid: d.solution.oid,

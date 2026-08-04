@@ -83,6 +83,7 @@ import {
   magicMcpServerControllerDashboard,
   magicMcpSessionController,
   magicMcpTokenController,
+  deploymentHealthController,
   monitorAlertController,
   monitorController,
   networkController,
@@ -220,6 +221,7 @@ let setControllerDocsMetadata = <
 [
   monitorController,
   monitorAlertController,
+  deploymentHealthController,
   protoGuardAlertController,
   protoGuardConfigController
 ].forEach(controller =>
@@ -474,6 +476,7 @@ export let magnetarController = Controller.create<any>(
     providerRunController,
     monitorController,
     monitorAlertController,
+    deploymentHealthController,
     protoGuardAlertController,
     protoGuardConfigController,
     sessionMessageController,
@@ -724,6 +727,7 @@ export let dashboardController = Controller.create<any>(
     providerRunController: providerRunController,
     monitorController,
     monitorAlertController,
+    deploymentHealthController,
     protoGuardAlertController,
     protoGuardConfigController,
     sessionMessageController,

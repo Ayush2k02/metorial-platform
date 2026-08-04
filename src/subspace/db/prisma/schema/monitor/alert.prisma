@@ -19,6 +19,9 @@ model MonitorAlert {
   specificationChangeNotificationOid BigInt?
   specificationChangeNotification    ProviderSpecificationChangeNotification? @relation(fields: [specificationChangeNotificationOid], references: [oid], onDelete: SetNull)
 
+  deploymentHealthCheckOid BigInt?
+  deploymentHealthCheck    DeploymentHealthCheck? @relation(fields: [deploymentHealthCheckOid], references: [oid], onDelete: Cascade)
+
   tenantOid BigInt
   tenant    Tenant @relation(fields: [tenantOid], references: [oid])
 
@@ -36,6 +39,7 @@ model MonitorAlert {
 
   @@unique([monitorOid, protoGuardAlertOid])
   @@unique([monitorOid, specificationChangeNotificationOid])
+  @@unique([monitorOid, deploymentHealthCheckOid])
   @@index([status])
   @@index([tenantOid, createdAt])
   @@index([createdAt])

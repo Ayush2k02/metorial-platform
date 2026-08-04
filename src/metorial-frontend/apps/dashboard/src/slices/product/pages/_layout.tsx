@@ -195,6 +195,11 @@ export let ProjectPageLayout = () => {
 
               children: [
                 {
+                  label: 'Health',
+                  to: Paths.instance.health(...params),
+                  getProps: i => ({ isActive: checkPath(i) })
+                },
+                {
                   label: 'Sessions',
                   to: Paths.instance.providerSessions(...params),
                   getProps: i => ({ isActive: checkPath(i, { exact: true }) })

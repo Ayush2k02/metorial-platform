@@ -333,6 +333,12 @@ let InstancePaths = Object.assign(
       if (!id) return '#';
       return InstancePaths(organization, project, instance, 'alert', id, ...subPages);
     },
+    health: (
+      organization: EntityParam,
+      project: EntityParam,
+      instance: EntityParam,
+      ...subPages: SubPages
+    ) => InstancePaths(organization, project, instance, 'health', ...subPages),
     monitors: (
       organization: EntityParam,
       project: EntityParam,

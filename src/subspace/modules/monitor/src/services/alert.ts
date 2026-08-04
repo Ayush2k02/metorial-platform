@@ -31,7 +31,13 @@ export let monitorAlertInclude = {
   monitor: {
     include: {
       protoGuardFilter: true,
-      provider: true
+      provider: true,
+      deployment: true
+    }
+  },
+  deploymentHealthCheck: {
+    include: {
+      session: true
     }
   },
   protoGuardAlert: {
@@ -194,7 +200,7 @@ class alertServiceImpl {
       sessionMessageIds?: string[];
       sessionConnectionIds?: string[];
       providerRunIds?: string[];
-      sources?: ('protoguard' | 'specification_change')[];
+      sources?: ('protoguard' | 'specification_change' | 'deployment_health')[];
       createdAt?: DateFilter;
       resolvedAt?: DateFilter;
     }
@@ -285,6 +291,9 @@ class alertServiceImpl {
                         : undefined!,
                       d.sources.includes('specification_change')
                         ? { specificationChangeNotificationOid: { not: null } }
+                        : undefined!,
+                      d.sources.includes('deployment_health')
+                        ? { deploymentHealthCheckOid: { not: null } }
                         : undefined!
                     ].filter(Boolean)
                   }

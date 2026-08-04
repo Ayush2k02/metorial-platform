@@ -7,10 +7,18 @@ import { app } from './_app';
 import { createdAtValidator } from './_dateFilter';
 import { tenantApp } from './tenant';
 
-let monitorTargetValidator = v.enumOf(['protoguard_filter', 'schema_change']);
+let monitorTargetValidator = v.enumOf([
+  'protoguard_filter',
+  'schema_change',
+  'deployment_health'
+]);
 let monitorOwnerValidator = v.enumOf(['tenant', 'system']);
 let monitorAlertStatusValidator = v.enumOf(['pending', 'resolved', 'ignored']);
-let monitorAlertSourceValidator = v.enumOf(['protoguard', 'specification_change']);
+let monitorAlertSourceValidator = v.enumOf([
+  'protoguard',
+  'specification_change',
+  'deployment_health'
+]);
 
 let getOptionalActor = async (ctx: { tenant: any; input: { actorId?: string } }) =>
   ctx.input.actorId

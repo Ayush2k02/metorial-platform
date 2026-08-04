@@ -75,4 +75,6 @@ model Solution {
   protoGuardAlerts                         ProtoGuardAlert[]
   monitors                                 Monitor[]
   monitorAlerts                            MonitorAlert[]
+  deploymentHealthChecks                   DeploymentHealthCheck[]
+  deploymentHealthStatuses                 DeploymentHealthStatus[]
 }

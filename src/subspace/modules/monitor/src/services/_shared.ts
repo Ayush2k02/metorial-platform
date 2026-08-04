@@ -47,6 +47,16 @@ export let resolveProviderOids = (ids: string[] | undefined) =>
       })
   });
 
+export let resolveProviderDeploymentOids = (ids: string[] | undefined, scope: Scope) =>
+  resolveOids({
+    ids,
+    findMany: ids =>
+      db.providerDeployment.findMany({
+        where: { id: { in: ids }, tenantOid: scope.tenant.oid },
+        select: { oid: true }
+      })
+  });
+
 export let resolveProtoGuardFilterOids = (ids: string[] | undefined) =>
   resolveOids({
     ids,

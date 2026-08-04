@@ -10,6 +10,7 @@ import type {
   MonitorTarget,
   ProtoGuardFilter,
   Provider,
+  ProviderDeployment,
   TenantActor
 } from '@metorial-subspace/db';
 import {
@@ -20,6 +21,7 @@ import {
 export type MonitorPresenterProps = Monitor & {
   protoGuardFilter: ProtoGuardFilter | null;
   provider: Provider | null;
+  deployment: ProviderDeployment | null;
 };
 
 export let monitorPresenter = (monitor: MonitorPresenterProps) => ({
@@ -32,6 +34,7 @@ export let monitorPresenter = (monitor: MonitorPresenterProps) => ({
   owner: monitor.owner as MonitorOwner,
   protoGuardFilterId: monitor.protoGuardFilter?.id ?? null,
   providerId: monitor.provider?.id ?? null,
+  deploymentId: monitor.deployment?.id ?? null,
   tenantId: monitor.tenantOid ? undefined : null,
   createdAt: monitor.createdAt,
   updatedAt: monitor.updatedAt,
@@ -53,6 +56,7 @@ export type MonitorAlertPresenterProps = MonitorAlert & {
   monitorAlertRecipients: (MonitorAlertRecipient & { recipient: TenantActor })[];
   protoGuardAlert: { id: string; run: { id: string } } | null;
   specificationChangeNotification: ProviderSpecificationChangeNotificationPresenterProps | null;
+  deploymentHealthCheck: { id: string; session: { id: string } | null } | null;
 };
 
 export let monitorAlertPresenter = (alert: MonitorAlertPresenterProps) => ({
@@ -62,6 +66,8 @@ export let monitorAlertPresenter = (alert: MonitorAlertPresenterProps) => ({
   monitor: monitorPresenter(alert.monitor),
   protoGuardAlertId: alert.protoGuardAlert?.id ?? null,
   protoGuardRunId: alert.protoGuardAlert?.run.id ?? null,
+  deploymentHealthCheckId: alert.deploymentHealthCheck?.id ?? null,
+  deploymentHealthSessionId: alert.deploymentHealthCheck?.session?.id ?? null,
   specificationChangeNotification: alert.specificationChangeNotification
     ? providerSpecificationChangeNotificationPresenter(alert.specificationChangeNotification)
     : null,

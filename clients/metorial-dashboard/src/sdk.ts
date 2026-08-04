@@ -55,6 +55,7 @@ import {
   MetorialDashboardInstanceMagicMcpServersSessionEndpoint,
   MetorialDashboardInstanceMagicMcpSessionsEndpoint,
   MetorialDashboardInstanceMagicMcpTokensEndpoint,
+  MetorialDashboardInstanceDeploymentHealthEndpoint,
   MetorialDashboardInstanceMonitorAlertsEndpoint,
   MetorialDashboardInstanceMonitorsEndpoint,
   MetorialDashboardInstanceNetworkPoliciesEndpoint,
@@ -797,6 +798,7 @@ export let createMetorialDashboardSDK = sdkBuilder.build(
   }),
 
   providerRuns: new MetorialDashboardInstanceProviderRunsEndpoint(manager),
+  deploymentHealth: new MetorialDashboardInstanceDeploymentHealthEndpoint(manager),
   monitorAlerts: new MetorialDashboardInstanceMonitorAlertsEndpoint(manager),
   monitors: new MetorialDashboardInstanceMonitorsEndpoint(manager),
   protoGuardAlerts: new MetorialDashboardInstanceProtoGuardAlertsEndpoint(manager),

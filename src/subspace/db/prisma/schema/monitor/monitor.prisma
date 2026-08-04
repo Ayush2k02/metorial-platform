@@ -1,6 +1,7 @@
 enum MonitorTarget {
   protoguard_filter
   schema_change
+  deployment_health
 }
 
 enum MonitorStatus {
@@ -35,6 +36,10 @@ model Monitor {
   providerOid BigInt?
   provider    Provider? @relation(fields: [providerOid], references: [oid], onDelete: SetNull)
 
+  // For deployment_health target
+  deploymentOid BigInt?
+  deployment    ProviderDeployment? @relation(fields: [deploymentOid], references: [oid], onDelete: SetNull)
+
   tenantOid BigInt
   tenant    Tenant @relation(fields: [tenantOid], references: [oid])
 
@@ -50,10 +55,14 @@ model Monitor {
   lastAlertAt   DateTime?
   monitorAlerts MonitorAlert[]
 
+  deploymentHealthChecks   DeploymentHealthCheck[]
+  deploymentHealthStatuses DeploymentHealthStatus[]
+
   @@index([target])
   @@index([status])
   @@index([owner])
   @@index([tenantOid, environmentOid, solutionOid])
   @@index([protoGuardFilterOid])
   @@index([providerOid])
+  @@index([deploymentOid])
 }

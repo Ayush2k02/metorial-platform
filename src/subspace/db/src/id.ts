@@ -126,6 +126,8 @@ export let ID = createIdGenerator({
   monitorAlert: idType.sorted('mal'),
   monitorAlertEvent: idType.sorted('mae'),
   monitorAlertRecipient: idType.sorted('mar'),
+  deploymentHealthCheck: idType.sorted('dhc'),
+  deploymentHealthStatus: idType.sorted('dhs'),
 
   providerRun: idType.sorted('prun'),
 

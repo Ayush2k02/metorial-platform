@@ -1,12 +1,24 @@
 import { badRequestError, ServiceError } from '@lowerdeck/error';
 import { v } from '@lowerdeck/validation';
 
-export let monitorTargetValidator = v.enumOf(['protoguard_filter', 'schema_change'] as const);
+export let monitorTargetValidator = v.enumOf([
+  'protoguard_filter',
+  'schema_change',
+  'deployment_health'
+] as const);
 export let monitorStatusValidator = v.enumOf(['active', 'inactive'] as const);
 export let monitorAlertStatusValidator = v.enumOf(['pending', 'resolved', 'ignored'] as const);
 export let monitorAlertSourceValidator = v.enumOf([
   'protoguard',
-  'specification_change'
+  'specification_change',
+  'deployment_health'
+] as const);
+export let deploymentHealthStateValidator = v.enumOf([
+  'unknown',
+  'operational',
+  'degraded',
+  'down',
+  'auth_expiring'
 ] as const);
 export let notificationTargetValidator = v.enumOf([
   'version',
